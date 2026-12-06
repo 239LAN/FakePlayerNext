@@ -115,5 +115,8 @@ permissions:
   # 第十五轮
   fakeplayer.command.set:
     default: op
+  # 第十六轮
+  fakeplayer.command.menu:
+    default: op
   fakeplayer.command.config:
     default: op

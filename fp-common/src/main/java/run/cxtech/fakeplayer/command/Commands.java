@@ -750,6 +750,15 @@ public final class Commands {
               say(
                   core,
                   actor,
+                  "status.settings",
+                  onOff(core, bot.traits().pickup()),
+                  onOff(core, bot.traits().infiniteFood()),
+                  onOff(core, bot.traits().autoRestock()),
+                  onOff(core, bot.traits().autoFish()),
+                  simDistance(core, bot));
+              say(
+                  core,
+                  actor,
                   "status.traits",
                   onOff(core, bot.traits().invulnerable()),
                   onOff(core, bot.traits().collidable()),
@@ -1428,6 +1437,15 @@ public final class Commands {
                     onOff(core, bot.traits().invisible()),
                     onOff(core, bot.traits().flying()),
                     String.format(Locale.ROOT, "%.2f", bot.traits().walkSpeed()));
+                say(
+                    core,
+                    actor,
+                    "set.list2",
+                    onOff(core, bot.traits().pickup()),
+                    onOff(core, bot.traits().infiniteFood()),
+                    onOff(core, bot.traits().autoRestock()),
+                    onOff(core, bot.traits().autoFish()),
+                    simDistance(core, bot));
                 return;
               }
               if (args.length < 3) {
@@ -1446,6 +1464,46 @@ public final class Commands {
                   bot.name(),
                   args[1].toLowerCase(Locale.ROOT),
                   describe(core, bot, args[1].toLowerCase(Locale.ROOT)));
+            }));
+
+    d.register(
+        new CommandSpec(
+            "menu",
+            "fakeplayer.command.menu",
+            0,
+            1,
+            "fp menu [名字]",
+            (actor, args) -> {
+              Bot bot = online(core, actor, args.length > 0 ? args[0] : "-s");
+              if (bot == null) {
+                return;
+              }
+              // 玩家且平台支持图形界面: 直接开箱子菜单; 控制台或平台不支持时退回文字清单,
+              // 免得「打开菜单」在控制台变成一句空话。
+              if (core.extras().menu(bot, actor)) {
+                say(core, actor, "menu.opened", bot.name());
+                return;
+              }
+              say(core, actor, "menu.header", bot.name());
+              say(core, actor, "menu.line", core.messages().raw("menu.item.collide"),
+                  onOff(core, bot.traits().collidable()));
+              say(core, actor, "menu.line", core.messages().raw("menu.item.pickup"),
+                  onOff(core, bot.traits().pickup()));
+              say(core, actor, "menu.line", core.messages().raw("menu.item.invincible"),
+                  onOff(core, bot.traits().invulnerable()));
+              say(core, actor, "menu.line", core.messages().raw("menu.item.food"),
+                  onOff(core, bot.traits().infiniteFood()));
+              say(core, actor, "menu.line", core.messages().raw("menu.item.restock"),
+                  onOff(core, bot.traits().autoRestock()));
+              say(core, actor, "menu.line", core.messages().raw("menu.item.fish"),
+                  onOff(core, bot.traits().autoFish()));
+              say(core, actor, "menu.line", core.messages().raw("menu.item.simdist"),
+                  simDistance(core, bot));
+              if (!actor.isPlayer()) {
+                say(core, actor, "menu.console_hint");
+              } else {
+                say(core, actor, "menu.unsupported");
+              }
             }));
 
     d.register(
@@ -1532,6 +1590,8 @@ public final class Commands {
     d.alias("del", "kick");
     d.alias("remove", "kick");
     d.alias("selection", "select");
+    d.alias("settings", "menu");
+    d.alias("gui", "menu");
   }
 
   /** 取一个在线假人; 不在线时回提示并返回 null。 */
@@ -1811,6 +1871,14 @@ public final class Commands {
     "autosleep", "tick", "invincible", "invisible", "speed"
   };
 
+  /** 模拟距离的展示值: 跟随服务器时显示「跟随服务器」, 否则「N 区块」。 */
+  private static String simDistance(FakePlayerCore core, Bot bot) {
+    int chunks = bot.traits().simulationDistance();
+    return chunks <= 0
+        ? core.messages().raw("menu.follow")
+        : chunks + " " + core.messages().raw("menu.chunks");
+  }
+
   /** 布尔转「开 / 关」, 按当前语言。 */
   private static String onOff(FakePlayerCore core, boolean value) {
     return core.messages().raw(value ? "on" : "off");
@@ -1834,6 +1902,31 @@ public final class Commands {
       attr = "collide";
     } else if ("flying".equals(attr)) {
       attr = "fly";
+    }
+    // 模拟距离不是开关, 先单独处理: 它要的是区块数或 off。
+    if ("simdistance".equals(attr) || "sim-dist".equals(attr) || "sim".equals(attr)) {
+      int chunks;
+      if ("off".equalsIgnoreCase(raw) || "auto".equalsIgnoreCase(raw)) {
+        chunks = 0;
+      } else {
+        try {
+          chunks = Integer.parseInt(raw.trim());
+        } catch (NumberFormatException e) {
+          say(core, actor, "simdist.bad");
+          return false;
+        }
+        if (chunks < 2 || chunks > 32) {
+          say(core, actor, "simdist.bad");
+          return false;
+        }
+      }
+      if (!core.extras().simulationDistance(bot, chunks)) {
+        say(core, actor, "simdist.failed");
+        return false;
+      }
+      bot.traits().simulationDistance(chunks);
+      core.log().info("属性: 假人 " + bot.name() + " simdistance=" + describe(core, bot, "simdistance"));
+      return true;
     }
     if ("speed".equals(attr)) {
       float speed;
@@ -1860,6 +1953,31 @@ public final class Commands {
       return false;
     }
     boolean value = on.booleanValue();
+    // 这三项不碰实体, 由核心层自己按开关执行: 拾取靠平台层拦拾取事件, 补货与钓鱼靠核心层的后台维护。
+    if ("pickup".equals(attr)) {
+      bot.traits().pickup(value);
+      core.log().info("属性: 假人 " + bot.name() + " pickup=" + describe(core, bot, "pickup"));
+      return true;
+    }
+    if ("restock".equals(attr) || "autorestock".equals(attr)) {
+      bot.traits().autoRestock(value);
+      core.log().info("属性: 假人 " + bot.name() + " restock=" + describe(core, bot, "restock"));
+      return true;
+    }
+    if ("fish".equals(attr) || "autofish".equals(attr)) {
+      bot.traits().autoFish(value);
+      core.log().info("属性: 假人 " + bot.name() + " fish=" + describe(core, bot, "fish"));
+      return true;
+    }
+    if ("food".equals(attr) || "feed".equals(attr) || "satiety".equals(attr)) {
+      if (value && !core.extras().feed(bot)) {
+        say(core, actor, "set.failed");
+        return false;
+      }
+      bot.traits().infiniteFood(value);
+      core.log().info("属性: 假人 " + bot.name() + " food=" + describe(core, bot, "food"));
+      return true;
+    }
     boolean ok;
     if ("invincible".equals(attr)) {
       ok = core.extras().invulnerable(bot, value);
@@ -1896,6 +2014,21 @@ public final class Commands {
 
   /** fp set 成功回执里显示的值: 开关类按语言显示, 速度显示两位小数。 */
   private static String describe(FakePlayerCore core, Bot bot, String key) {
+    if ("simdistance".equals(key) || "sim-dist".equals(key) || "sim".equals(key)) {
+      return simDistance(core, bot);
+    }
+    if ("pickup".equals(key)) {
+      return onOff(core, bot.traits().pickup());
+    }
+    if ("restock".equals(key) || "autorestock".equals(key)) {
+      return onOff(core, bot.traits().autoRestock());
+    }
+    if ("fish".equals(key) || "autofish".equals(key)) {
+      return onOff(core, bot.traits().autoFish());
+    }
+    if ("food".equals(key) || "feed".equals(key) || "satiety".equals(key)) {
+      return onOff(core, bot.traits().infiniteFood());
+    }
     if ("speed".equals(key)) {
       return String.format(Locale.ROOT, "%.2f", bot.traits().walkSpeed());
     }

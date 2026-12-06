@@ -66,7 +66,8 @@ public final class FakePlayerPaperPlugin extends JavaPlugin implements TabComple
     getLogger().info(report.toString());
 
     core = new FakePlayerCore(settings, scheduler, bridge, messages, getLogger());
-    core.extras(new PaperExtras(this, core));
+    PaperExtras extras = new PaperExtras(this, core);
+    core.extras(extras);
     // 落盘: 假人的属性(皮肤、延迟、set 的开关)与每玩家默认配置都存到 data/ 下,
     // 开服时按存档把上次在线的假人拉回来。关掉 restore-on-start 就只保留属性、不自动上线。
     core.store(new FileBotStore(new File(getDataFolder(), "data"), getLogger()));
@@ -75,6 +76,11 @@ public final class FakePlayerPaperPlugin extends JavaPlugin implements TabComple
     }
 
     Commands.install(core);
+
+    // 每假人设置菜单(箱子界面)与拾取拦截: 三个 Bukkit 系平台共用同一份界面层。
+    getServer().getPluginManager().registerEvents(extras.menuComponent(), this);
+    getServer().getPluginManager().registerEvents(
+        new run.cxtech.fakeplayer.ui.PickupGuard(core), this);
 
     PluginCommand command = getCommand("fakeplayer");
     if (command != null) {

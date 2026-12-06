@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -69,6 +70,23 @@ public final class FakePlayerCore {
    * 写一次就撒手不管的话, 客户端看到的数字会跳回真实值(假人没有真实往返, 一般是 0 或 -1)。
    */
   private final Map<UUID, Long> pingChecks = new ConcurrentHashMap<>();
+
+  /** 自动化的节流表: 无限饱食 / 自动补货 / 自动钓鱼 合计最多每秒跑一次。 */
+  private final Map<UUID, Long> maintainChecks = new ConcurrentHashMap<>();
+
+  /**
+   * 热键栏上一次的快照(每格材质名, 空槽为 null)。
+   *
+   * <p>自动补货要用它: 物品用尽之后槽位是空的, 光看现在的背包不知道这一格原来放的是什么,
+   * 也就不知道该补什么。
+   */
+  private final Map<UUID, java.util.List<String>> hotbarMemory = new ConcurrentHashMap<>();
+
+  /** 自动钓鱼的每假人状态机。 */
+  private final Map<UUID, FishState> fishStates = new ConcurrentHashMap<>();
+
+  /** 自动钓鱼的等待时长随机源; 只用私有实例, 不碰全局随机。 */
+  private final Random fishRandom = new Random();
 
   /**
    * 落盘入口。默认空实现: 没接线时插件照常跑, 只是关服不记得任何假人。
@@ -452,7 +470,7 @@ public final class FakePlayerCore {
               String err = spawn(req);
               if (err != null) {
                 restoreFailures++;
-                log.warning("按存档还原假人 " + req.name() + " 失败: " + messages.raw(err));
+                log.warning("按存档还原假人 " + req.name() + " 失败: " + messages.get(err, req.name()));
               } else {
                 log.info("已按存档还原假人 " + req.name() + " 于 " + req.world() + " "
                     + (int) req.x() + " " + (int) req.y() + " " + (int) req.z());
@@ -506,6 +524,9 @@ public final class FakePlayerCore {
           budgets.remove(bot.id());
           autoSleepChecks.remove(bot.id());
           pingChecks.remove(bot.id());
+          maintainChecks.remove(bot.id());
+          hotbarMemory.remove(bot.id());
+          fishStates.remove(bot.id());
           if (onDone != null) {
             onDone.run();
           }
@@ -582,8 +603,10 @@ public final class FakePlayerCore {
       }
       if (bot.paused()) {
         // 推理暂停的假人不占预算: 它这 tick 什么都不做, 没有理由挤掉别人的时间片。
+        // 自动化(饱食/补货/钓鱼)与自动睡醒同属「后台维护」, 暂停推理也照常跑。
         autoSleep(bot);
         keepPing(bot);
+        maintain(bot);
         continue;
       }
       if (budget.exhausted()) {
@@ -591,6 +614,7 @@ public final class FakePlayerCore {
       }
       autoSleep(bot);
       keepPing(bot);
+      maintain(bot);
       long begin = System.nanoTime();
       try {
         bridge.tick(bot);
@@ -688,6 +712,7 @@ public final class FakePlayerCore {
     }
     autoSleep(bot);
     keepPing(bot);
+    maintain(bot);
     if (bot.paused()) {
       return;
     }
@@ -705,6 +730,161 @@ public final class FakePlayerCore {
     } finally {
       slice.take(System.nanoTime() - begin);
     }
+  }
+
+  /**
+   * 后台自动化: 无限饱食、自动补货、自动钓鱼。
+   *
+   * <p>每个假人每秒最多跑一次 —— 三件事都要摸实体, 每秒一次对区域线程足够友好, 而它们的效果
+   * (饥饿值、耐久、鱼)本来也不是按 tick 计的。
+   *
+   * <p>只在 tick 路径里调用: 那时手上正好是能碰这个实体的线程。
+   */
+  private void maintain(Bot bot) {
+    long now = System.currentTimeMillis();
+    Long last = maintainChecks.get(bot.id());
+    if (last != null && now - last < 1000L) {
+      return;
+    }
+    maintainChecks.put(bot.id(), now);
+    if (bot.traits().pickup()) {
+      int taken = extras.pickupNearby(bot, 1.5D);
+      if (taken > 0) {
+        log.info("拾取: 假人 " + bot.name() + " 捡到 " + taken + " 件");
+      }
+    }
+    if (bot.traits().infiniteFood() && !extras.feed(bot)) {
+      // 平台做不到就关掉, 免得每秒白问一次。
+      bot.traits().infiniteFood(false);
+      log.info("无限饱食: 假人 " + bot.name() + " 设置失败, 已关闭");
+    }
+    if (bot.traits().autoRestock()) {
+      restock(bot);
+    }
+    autoFish(bot, now);
+  }
+
+  /**
+   * 自动补货一次。
+   *
+   * <p>先拿上一次的快照问平台: 「这几格里原来有东西, 现在没了或快碎了, 从背包补一份同类的」。
+   * 补完再重新记账, 下一次比较的是补货之后的背包。
+   */
+  private void restock(Bot bot) {
+    java.util.List<String> current = extras.hotbar(bot);
+    if (current == null) {
+      hotbarMemory.remove(bot.id());
+      return;
+    }
+    java.util.List<String> last = hotbarMemory.get(bot.id());
+    if (last != null) {
+      int moved = extras.restock(bot, last);
+      if (moved > 0) {
+        log.info("自动补货: 假人 " + bot.name() + " 补上 " + moved + " 格");
+        current = extras.hotbar(bot);
+      }
+    }
+    if (current != null) {
+      hotbarMemory.put(bot.id(), current);
+    }
+  }
+
+  /** 自动钓鱼的状态机: 0 = 待抛竿, 1 = 已抛竿等咬钩。 */
+  private static final class FishState {
+    int phase;
+    long due;
+    boolean warned;
+  }
+
+  /**
+   * 自动钓鱼: 抛竿 → 等一段随机时间 → 收竿 → 结算战利品。
+   *
+   * <p>咬钩与否在原版是客户端判定的(客户端看到浮标下沉才收竿, 服务端只做粗校验), 假人没有客户端,
+   * 所以这里按原版等待区间自己计时, 收竿后按原版战利品权重结算。抛竿与收竿都是真的:
+   * 走物品使用逻辑, 服务器里会真的出现浮标实体。
+   */
+  private void autoFish(Bot bot, long now) {
+    if (!bot.traits().autoFish()) {
+      fishStates.remove(bot.id());
+      return;
+    }
+    FishState st = fishStates.computeIfAbsent(bot.id(), id -> new FishState());
+    if (st.phase == 0) {
+      if (now < st.due) {
+        return;
+      }
+      java.util.List<String> bar = extras.hotbar(bot);
+      if (bar == null) {
+        return;
+      }
+      int rod = -1;
+      for (int i = 0; i < bar.size() && i < 9; i++) {
+        String name = bar.get(i);
+        if (name != null && name.endsWith("fishing_rod")) {
+          rod = i;
+          break;
+        }
+      }
+      if (rod < 0) {
+        warnFish(bot, st, "手上没有鱼竿");
+        return;
+      }
+      if (!extras.nearWater(bot, 6)) {
+        warnFish(bot, st, "附近没有水");
+        return;
+      }
+      st.warned = false;
+      extras.hold(bot, rod);
+      if (bridge.useItem(bot) != 1) {
+        // 26.x 之前的档位没有物品使用入口: 直接关掉, 免得每秒重试一次。
+        bot.traits().autoFish(false);
+        fishStates.remove(bot.id());
+        log.info("自动钓鱼: 假人 " + bot.name() + " 所在服务端版本不支持, 已关闭");
+        return;
+      }
+      st.phase = 1;
+      st.due = now + 4000L + fishRandom.nextInt(16000);
+      return;
+    }
+    if (now < st.due) {
+      return;
+    }
+    bridge.useItem(bot);
+    String loot = rollLoot();
+    if (extras.give(bot, loot, 1) < 0) {
+      fishStates.remove(bot.id());
+      return;
+    }
+    log.info("自动钓鱼: 假人 " + bot.name() + " 钓到 " + loot);
+    st.phase = 0;
+    st.due = now + 1500L + fishRandom.nextInt(2500);
+  }
+
+  /** 同一类提示只说一次: 没鱼竿/没水会持续成立, 每秒刷一行日志没有意义。 */
+  private void warnFish(Bot bot, FishState st, String reason) {
+    if (!st.warned) {
+      st.warned = true;
+      log.info("自动钓鱼: 假人 " + bot.name() + " " + reason + ", 暂时挂起");
+    }
+  }
+
+  /** 原版钓鱼战利品的近似权重: 鳕鱼 55、鲑鱼 25、河豚 12、热带鱼 8, 另有 10% 杂物。 */
+  private String rollLoot() {
+    int roll = fishRandom.nextInt(110);
+    if (roll < 55) {
+      return "minecraft:cod";
+    }
+    if (roll < 80) {
+      return "minecraft:salmon";
+    }
+    if (roll < 92) {
+      return "minecraft:pufferfish";
+    }
+    if (roll < 100) {
+      return "minecraft:tropical_fish";
+    }
+    String[] junk = {"minecraft:leather", "minecraft:bone", "minecraft:string", "minecraft:bowl"};
+    return junk[fishRandom.nextInt(junk.length)];
   }
 
   /** 供平台层按名字前缀补全用。 */

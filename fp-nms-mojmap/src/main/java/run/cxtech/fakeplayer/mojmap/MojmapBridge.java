@@ -207,6 +207,18 @@ public final class MojmapBridge implements BotBridge {
   }
 
   @Override
+  public int useItem(Bot bot) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null || !(player.level() instanceof ServerLevel level)) {
+      return 0;
+    }
+    // 走物品自己的使用逻辑: 钓竿在这里抛钩, 再调一次就是收竿。
+    ItemStack stack = player.getInventory().getSelectedItem();
+    player.gameMode.useItem(player, level, stack, InteractionHand.MAIN_HAND);
+    return 1;
+  }
+
+  @Override
   public void swing(Bot bot, int hand) {
     ServerPlayer player = online.get(bot.id());
     if (player == null) {

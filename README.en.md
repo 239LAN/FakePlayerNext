@@ -46,6 +46,15 @@ waking, in which case the bot goes to bed and rises according to world time.
 Identity and automation: speak on behalf of the owner and execute arbitrary commands on the owner's
 behalf. Once a bot has been selected, subsequent commands may omit the name and use -s instead.
 
+Per-bot settings: every bot has its own set of switches governing entity collision, item pickup,
+invulnerability, endless food, automatic restocking, automatic fishing and simulation distance. The
+settings are presented as a chest menu; a click applies the change and writes it to the store at once.
+From the console, or wherever no graphical interface is available, the same values are printed as a
+plain list. Automatic restocking means that when a tool in the hotbar is about to break, or a stack
+runs out, a matching item is taken from the backpack. Automatic fishing means that a bot holding a
+fishing rod beside water casts, waits and reels in on its own, with catches settled by the vanilla
+weight table.
+
 Localisation and administration: built-in Chinese and English message sets, switchable in game;
 configuration reload, version query and server TPS query.
 
@@ -90,8 +99,9 @@ The main command is /fakeplayer, which may also be written as /fp or /bot.
 /fp skin <name> <player>    Copy the skin of an online player (a texture value is also accepted;
                             reset restores the default)
 /fp setping <name> <ms>     Spoof latency (off restores the real value)
+/fp menu <name>              Open the settings menu of a bot (the console prints a plain list)
 /fp set <name> <key> <val>  Change a runtime property (invincible, collide, glow, invisible, fly,
-                            speed; list shows current values)
+                            pickup, food, restock, fish, simdistance, speed; list shows current values)
 /fp config [player]         Show a player's bot defaults (set <key> <value> to change, reset to clear)
 /fp sleep <name>            Sleep in the nearest bed
 /fp kickall                 Remove all bots
@@ -157,6 +167,23 @@ manually, or delete the file so that it is regenerated.
 Tenth, the plugin uses no database, uploads nothing to external services and stores no third-party
 credentials. All data resides within the plugin directory and consists solely of config.yml and two
 text files under data/, which may be backed up and migrated directly.
+
+Eleventh, the connection of a bot is a stub, so the server never dispatches the vanilla player tick for
+it and the vanilla item pickup path never runs by itself. Pickup is therefore implemented in the core:
+each second the plugin scans for dropped items within 1.5 blocks of the bot and moves them into the
+inventory, leaving whatever does not fit on the ground. With pickup disabled the scan stops and
+platform-level pickup events are cancelled as well. For the same reason, mechanics that depend on the
+player tick, such as natural hunger and natural regeneration, never applied to bots in the first place;
+endless food therefore writes the hunger and saturation values full every second rather than speeding
+up the vanilla food bar.
+
+Twelfth, simulation distance is implemented through the per-player simulation distance on Paper and
+Folia, and the value actually applied is clamped to the server view distance (with view-distance 4, a
+request for 6 reads back as 4). The Spigot family has no notion of a per-player simulation distance, so
+the command reports that the server does not support it. The bite in vanilla fishing is decided by the
+client, and a bot has no client; the waiting period and the catch are therefore simulated with vanilla
+weights, while casting and reeling are genuine item uses, so a real bobber entity does appear in the
+world.
 
 ## 8. License and Acknowledgements
 
@@ -293,6 +320,7 @@ There are forty-five command entry points, grouped by function below.
 - Routine and scheduling: sleep, wakeup, autosleep, tick.
 - Appearance and latency: skin, setping.
 - Runtime properties and defaults: set, config.
+- Settings menu: menu (aliases settings, gui).
 - Localisation: lang.
 
 The tick command pauses or resumes the reasoning and action scheduling of a single bot; with tick off
@@ -413,6 +441,26 @@ newly created and respawned bots; after a graceful shutdown and restart, the scr
 online bots returned and disconnected bots did not, with properties identical to those before the
 shutdown; with restore-on-start set to false no automatic restoration occurred. On Folia, writing
 properties on region threads and restoring from the store were also verified.
+
+The per-bot settings menu and six automation switches of round sixteen (menu, plus the pickup, food,
+restock, fish and simdistance keys of set) were verified item by item on all three 26.3 platforms. The
+assertions are most complete on Paper 26.3: with pickup disabled a diamond dropped at the bot's feet
+remained on the ground after three seconds and the inventory stayed empty, and once enabled the same
+diamond and a subsequently dropped emerald were both collected; with endless food enabled the saturation
+value read 20.0; for automatic restocking a diamond pickaxe with a single point of durability left in
+hotbar slot 0 and a fresh pickaxe in slot 9 were swapped within three seconds, the worn tool moving to
+slot 9 with NBT reading minecraft:damage=1561; automatic fishing produced cod, pufferfish and salmon
+within 45 seconds; a simulation distance request of 6 read back as 4 (that test server runs
+view-distance 4, so the value is clamped by the server), off returned to the world default and 99 was
+rejected with the range message; the run contained no exception lines and TPS was 20.0/19.9/19.9. On
+Spigot 26.3 pickup, food, restocking and fishing (cod and leather) passed as well, while simulation
+distance returned "this server has no per-player simulation distance" exactly as implemented; the four
+Mojang service timeouts in that log are unrelated to the plugin. On Folia 26.3 pickup (dropped items
+collected into the inventory), automatic fishing (tropical fish caught) and simulation distance all
+passed; the readback there lags by one call (request 6 reads back 10, the following request 10 reads
+back 6), consistent with its asynchronous region threads. Vanilla commands such as /item and /data run
+from the console fail on Folia because the entity does not belong to the current region, so those
+checks were performed through dropped items and plugin commands instead.
 
 The following combinations have not yet been regression-tested against those feature batches: Paper
 1.18.2, 1.20.1 and 1.21.x; Spigot 1.21.x; and Folia 26.3-6. These regressions should be completed before

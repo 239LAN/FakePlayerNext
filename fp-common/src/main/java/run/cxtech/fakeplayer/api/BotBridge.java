@@ -40,6 +40,18 @@ public interface BotBridge {
   /** 使用/交互一次(右键语义)。 */
   boolean use(Bot bot);
 
+  /**
+   * 使用手上的物品(右键物品语义, 不指向任何方块)。
+   *
+   * <p>与 {@link #use(Bot)} 的区别: use 是「对着脚下的方块右键」, 钓竿这类物品的 useOn 一律返回 PASS,
+   * 根本走不到物品自己的使用逻辑, 抛不出钩。自动钓鱼靠这个入口抛竿与收竿。
+   *
+   * @return 1 = 已调用, 0 = 假人不在线, -1 = 该 NMS 变体没实现(26.x 之前的档位)
+   */
+  default int useItem(Bot bot) {
+    return -1;
+  }
+
   /** 挥手动画; hand: 0 主手, 1 副手。 */
   void swing(Bot bot, int hand);
 

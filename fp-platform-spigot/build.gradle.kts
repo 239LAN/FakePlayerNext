@@ -10,6 +10,7 @@ val spigot1211: String = (findProperty("spigot1211Libs") as String?) ?: "/opt/fp
 
 dependencies {
     compileOnly(project(":fp-common"))
+    compileOnly(project(":fp-bukkit-ui"))
     compileOnly(fileTree(spigot1211) { include("spigot-api-*.jar", "*.jar") })
     compileOnly("org.jetbrains:annotations:26.1.0")
 }
@@ -28,6 +29,8 @@ tasks.processResources {
 // 发行包: 公共层 + 三档 Spigot NMS 变体并进同一个 jar,
 // 运行期由 /fakeplayer/variants.txt 按服务端版本择一加载, 只依赖服务端本身。
 tasks.jar {
+    // 界面层(设置菜单/拾取拦截)同样并进发行包: 插件运行时没有额外依赖。
+    from(project(":fp-bukkit-ui").tasks.named<Jar>("jar").map { zipTree(it.archiveFile) })
     // 插件名与产物名统一成 FakePlayerNext
     archiveBaseName.set("FakePlayerNext-spigot")
     from(project(":fp-common").tasks.named<Jar>("jar").map { zipTree(it.archiveFile) })

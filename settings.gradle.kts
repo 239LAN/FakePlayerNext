@@ -21,6 +21,9 @@ include("fp-nms-spigot12111") // Spigot 1.21.11
 include("fp-nms-spigot1211")  // Spigot 1.21.1
 include("fp-nms-spigot")   // Spigot 26.x
 
+// Bukkit 系共用的界面层(设置菜单 / 拾取拦截)
+include("fp-bukkit-ui")
+
 // 平台层
 include("fp-platform-paper")
 include("fp-platform-folia")

@@ -10,6 +10,7 @@ plugins {
 // 版本专属的 NMS 调用全部下沉到各 fp-nms-* 变体, 平台层只碰 org.bukkit 这一层。
 dependencies {
     compileOnly(project(":fp-common"))
+    compileOnly(project(":fp-bukkit-ui"))
     compileOnly("io.papermc.paper:paper-api:1.20.1-R0.1-SNAPSHOT")
     compileOnly("org.jetbrains:annotations:26.1.0")
 }
@@ -31,6 +32,8 @@ tasks.processResources {
 // 1.18.2 / 1.20.1 / 1.21.1 三档要的是 reobf 之后(Spigot 映射)的字节码,
 // class 目录里那份是 Mojang 映射, 在那些服务端上会 NoClassDefFoundError。
 tasks.jar {
+    // 界面层(设置菜单/拾取拦截)同样并进发行包: 插件运行时没有额外依赖。
+    from(project(":fp-bukkit-ui").tasks.named<Jar>("jar").map { zipTree(it.archiveFile) })
     // 插件名与产物名统一成 FakePlayerNext
     archiveBaseName.set("FakePlayerNext-paper")
     // 公共层与 1.21.11 变体(Java 21 字节码)直接摊平进 jar

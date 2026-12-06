@@ -207,6 +207,79 @@ public interface BotExtras {
     return false;
   }
 
+  /**
+   * 热键栏九个格子每格的物品材质名(形如 minecraft:diamond_pickaxe), 空槽为 null。
+   *
+   * <p>自动补货要知道「这一格原来放的是什么」: 物品用尽后槽位直接变成空栈, 不记着原样就无从补起。
+   * 返回 null 表示假人不在线或平台不支持。
+   */
+  default java.util.List<String> hotbar(Bot bot) {
+    return null;
+  }
+
+  /**
+   * 自动补货一次: 按上一次的热键栏快照, 把磨坏或用尽的那一格从背包补上同类物品。
+   *
+   * <p>磨坏指耐久只剩最后一点(原版下一次使用就会碎), 用尽指整栈已经空了。
+   * 补货只动背包第 9 到 35 格, 不碰护甲与副手, 也不凭空生成物品。
+   *
+   * @return 本次补上的格数; -1 表示假人不在线或平台不支持
+   */
+  default int restock(Bot bot, java.util.List<String> lastHotbar) {
+    return -1;
+  }
+
+  /**
+   * 收一次身边的掉落物。
+   *
+   * <p>为什么不让原版自己捡: 假人的连接是桩, 服务端不会给它派发玩家 tick, 原版拾取路径跑不起来
+   * (第二十六轮实测: 物品就在脚下、Age 正常增长, 就是不进背包)。所以这里按玩家的实际效果补一份:
+   * 扫身边 radius 格内的掉落物, 塞得下就收进背包, 塞不下留在原地。
+   *
+   * @return 收进来的件数; -1 表示假人不在线
+   */
+  default int pickupNearby(Bot bot, double radius) {
+    return -1;
+  }
+
+  /** 无限饱食: 把饥饿值、饱和度回满, 并把消耗(疲劳度)清零。 */
+  default boolean feed(Bot bot) {
+    return false;
+  }
+
+  /**
+   * 往假人背包里塞物品(自动钓鱼的战利品用); 塞不下的部分掉在脚下。
+   *
+   * @return 实际放进去的数量; -1 表示假人不在线
+   */
+  default int give(Bot bot, String material, int amount) {
+    return -1;
+  }
+
+  /** 假人半径 radius 格内是否有水; 自动钓鱼抛竿前问一次, 没水就不白抛。 */
+  default boolean nearWater(Bot bot, int radius) {
+    return false;
+  }
+
+  /**
+   * per-player 模拟距离, chunks 取 2 到 32。
+   *
+   * <p>Paper 与 Folia 有这个 API(Player#setSimulationDistance); Spigot 侧原版没有 per-player 模拟距离的概念,
+   * 这里回 false, 命令层据此回一句「当前服务端不支持」而不是假装设上了。
+   */
+  default boolean simulationDistance(Bot bot, int chunks) {
+    return false;
+  }
+
+  /**
+   * 给执行者打开该假人的设置菜单。
+   *
+   * <p>控制台、命令方块没有图形界面, 返回 false, 命令层退回文字清单。
+   */
+  default boolean menu(Bot bot, Actor actor) {
+    return false;
+  }
+
   /** 以假人身份发言。 */
   default boolean say(Bot bot, String text) {
     return false;

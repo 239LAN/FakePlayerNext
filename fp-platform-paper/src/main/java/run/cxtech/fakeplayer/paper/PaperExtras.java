@@ -11,20 +11,26 @@ import java.util.Locale;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Vector;
+import run.cxtech.fakeplayer.api.Actor;
 import run.cxtech.fakeplayer.api.BotExtras;
 import run.cxtech.fakeplayer.api.BotStatus;
 import run.cxtech.fakeplayer.bot.Bot;
 import run.cxtech.fakeplayer.bot.WorldKey;
 import run.cxtech.fakeplayer.core.FakePlayerCore;
+import run.cxtech.fakeplayer.ui.SettingsMenu;
 
 /**
  * Paper 侧的玩家语义实现。
@@ -36,10 +42,12 @@ final class PaperExtras implements BotExtras {
 
   private final Plugin plugin;
   private final FakePlayerCore core;
+  private final SettingsMenu settingsMenu;
 
   PaperExtras(Plugin plugin, FakePlayerCore core) {
     this.plugin = plugin;
     this.core = core;
+    this.settingsMenu = new SettingsMenu(plugin, core);
   }
 
 
@@ -542,5 +550,213 @@ final class PaperExtras implements BotExtras {
   @Override
   public String version() {
     return plugin.getDescription().getVersion();
+  }
+
+  // ===== 第十六轮: 设置菜单与六项自动化 =====
+
+  /** 界面组件: 插件入口把它注册成事件监听器, 与这里的 open() 用同一个实例。 */
+  SettingsMenu menuComponent() {
+    return settingsMenu;
+  }
+
+
+  @Override
+  public List<String> hotbar(Bot bot) {
+    Player p = player(bot);
+    if (p == null || !p.isOnline()) {
+      return null;
+    }
+    PlayerInventory inv = p.getInventory();
+    List<String> out = new ArrayList<>(9);
+    for (int slot = 0; slot < 9; slot++) {
+      ItemStack item = inv.getItem(slot);
+      out.add(
+          item == null || item.getType().isAir() || item.getAmount() <= 0
+              ? null
+              : item.getType().getKey().toString());
+    }
+    return out;
+  }
+
+  @Override
+  public int restock(Bot bot, List<String> last) {
+    Player p = player(bot);
+    if (p == null || !p.isOnline() || last == null) {
+      return -1;
+    }
+    PlayerInventory inv = p.getInventory();
+    int size = inv.getSize();
+    int moved = 0;
+    for (int slot = 0; slot < 9 && slot < last.size(); slot++) {
+      String want = last.get(slot);
+      ItemStack cur = inv.getItem(slot);
+      boolean empty = cur == null || cur.getType().isAir() || cur.getAmount() <= 0;
+      if (!empty && !wornOut(cur)) {
+        continue;
+      }
+      if (empty && want == null) {
+        continue;
+      }
+      if (!empty) {
+        want = cur.getType().getKey().toString();
+      }
+      int found = -1;
+      for (int s = 9; s < size; s++) {
+        ItemStack spare = inv.getItem(s);
+        if (spare == null || spare.getType().isAir() || spare.getAmount() <= 0) {
+          continue;
+        }
+        if (!spare.getType().getKey().toString().equals(want) || wornOut(spare)) {
+          continue;
+        }
+        found = s;
+        break;
+      }
+      if (found < 0) {
+        continue;
+      }
+      ItemStack spare = inv.getItem(found).clone();
+      inv.setItem(slot, spare);
+      // 磨坏的那一件换到背包里, 不直接删: 补货不该顺带销毁物品。
+      inv.setItem(found, empty ? null : cur);
+      moved++;
+    }
+    return moved;
+  }
+
+  /** 耐久只剩最后一点(下一次使用就会碎)算磨坏; 非工具永远不算。 */
+  private static boolean wornOut(ItemStack stack) {
+    try {
+      int max = stack.getType().getMaxDurability();
+      if (max <= 0) {
+        return false;
+      }
+      ItemMeta meta = stack.getItemMeta();
+      if (!(meta instanceof Damageable damageable)) {
+        return false;
+      }
+      return damageable.getDamage() >= max - 1;
+    } catch (Throwable ignored) {
+      // 某个版本把这两个入口挪了位置: 判断不了就当没磨损, 只保留「用尽补货」。
+      return false;
+    }
+  }
+
+  @Override
+  public boolean feed(Bot bot) {
+    Player p = player(bot);
+    if (p == null || !p.isOnline()) {
+      return false;
+    }
+    // 饥饿值、饱和度回满, 疲劳度清零: 原版只有在饥饿值低于 20 或疲劳度累积时才会掉饱食。
+    p.setFoodLevel(20);
+    p.setSaturation(20.0f);
+    p.setExhaustion(0.0f);
+    return true;
+  }
+
+  @Override
+  public int give(Bot bot, String material, int amount) {
+    Player p = player(bot);
+    if (p == null || !p.isOnline()) {
+      return -1;
+    }
+    Material m = Material.matchMaterial(material);
+    if (m == null) {
+      return 0;
+    }
+    ItemStack stack = new ItemStack(m, Math.max(1, amount));
+    int before = stack.getAmount();
+    int remain = 0;
+    for (ItemStack rest : p.getInventory().addItem(stack).values()) {
+      remain += rest.getAmount();
+      // 背包塞不下就掉在脚下, 不静默吞掉。
+      p.getWorld().dropItemNaturally(p.getLocation(), rest);
+    }
+    return before - remain;
+  }
+
+  @Override
+  public boolean nearWater(Bot bot, int radius) {
+    Player p = player(bot);
+    if (p == null || !p.isOnline()) {
+      return false;
+    }
+    Location base = p.getLocation();
+    World world = base.getWorld();
+    int bx = base.getBlockX();
+    int by = base.getBlockY();
+    int bz = base.getBlockZ();
+    for (int dx = -radius; dx <= radius; dx++) {
+      for (int dz = -radius; dz <= radius; dz++) {
+        for (int dy = -2; dy <= 2; dy++) {
+          if (world.getBlockAt(bx + dx, by + dy, bz + dz).getType() == Material.WATER) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  @Override
+  public boolean simulationDistance(Bot bot, int chunks) {
+    Player p = player(bot);
+    if (p == null || !p.isOnline()) {
+      return false;
+    }
+    try {
+      // 0 = 跟随服务器: 把世界默认值再写回去。
+      int value = chunks <= 0 ? p.getWorld().getSimulationDistance() : chunks;
+      p.setSimulationDistance(value);
+      // 回读一行: 命令层只能看到我们记的值, 这里读实体上的真实字段, 两者对上才算真生效。
+      core.log().info(
+          "模拟距离: 假人 " + bot.name() + " 请求 " + value + " 回读 " + p.getSimulationDistance());
+      return true;
+    } catch (Throwable unsupported) {
+      // Spigot 系没有 per-player 模拟距离, 老 Paper 也没有这个方法: 说实话, 不假装设上了。
+      return false;
+    }
+  }
+
+  @Override
+  public boolean menu(Bot bot, Actor actor) {
+    if (!(actor instanceof PaperActor pa) || pa.player() == null) {
+      return false;
+    }
+    settingsMenu.open(bot, pa.player());
+    return true;
+  }
+
+  @Override
+  public int pickupNearby(Bot bot, double radius) {
+    Player p = player(bot);
+    if (p == null || !p.isOnline()) {
+      return -1;
+    }
+    int taken = 0;
+    for (Entity entity : p.getNearbyEntities(radius, radius, radius)) {
+      if (!(entity instanceof Item item) || item.isDead() || item.getPickupDelay() > 0) {
+        continue;
+      }
+      ItemStack stack = item.getItemStack();
+      if (stack == null || stack.getType().isAir() || stack.getAmount() <= 0) {
+        continue;
+      }
+      int before = stack.getAmount();
+      int remain = 0;
+      for (ItemStack rest : p.getInventory().addItem(stack.clone()).values()) {
+        remain += rest.getAmount();
+      }
+      taken += before - remain;
+      if (remain <= 0) {
+        // 全收下才移除实体: 背包塞不下时留在地上, 不静默吞掉。
+        item.remove();
+      } else {
+        stack.setAmount(remain);
+        item.setItemStack(stack);
+      }
+    }
+    return taken;
   }
 }

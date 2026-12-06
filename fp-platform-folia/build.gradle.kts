@@ -12,6 +12,7 @@ plugins {
 // (本轮用 javap 对过 1.20.1 与 26.3 两份 jar), 所以一份 release 17 的平台层可以直接吃到 26.x。
 dependencies {
     compileOnly(project(":fp-common"))
+    compileOnly(project(":fp-bukkit-ui"))
     compileOnly("io.papermc.paper:paper-api:1.20.1-R0.1-SNAPSHOT")
     compileOnly("org.jetbrains:annotations:26.1.0")
 }
@@ -31,6 +32,8 @@ tasks.processResources {
 // Folia 运行期是 Mojang 映射 (与 Paper 主线一致), 26.x 变体不需要 reobf, 直接摊平即可;
 // 也没有 Paper 那个 PluginRemapper, 所以不用像 Paper 包那样把 Java 25 的变体藏进内嵌 jar。
 tasks.jar {
+    // 界面层(设置菜单/拾取拦截)同样并进发行包: 插件运行时没有额外依赖。
+    from(project(":fp-bukkit-ui").tasks.named<Jar>("jar").map { zipTree(it.archiveFile) })
     // 插件名与产物名统一成 FakePlayerNext
     archiveBaseName.set("FakePlayerNext-folia")
     listOf("fp-common", "fp-nms-mojmap").forEach { name ->
