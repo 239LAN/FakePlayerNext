@@ -1,0 +1,31 @@
+# FakePlayer 配置文件 (Folia / Lophine)
+# 键名与 Paper / Spigot 版一致, 配置可直接互换
+
+i18n:
+  locale: zh_CN
+
+# 每个玩家可创建的假人上限, 0 表示不限
+player-limit: 10
+
+# 攻击动作间隔(tick), 12 接近真实玩家的攻击冷却
+attack-interval: 12
+
+# 单个假人每 tick 的时间预算(毫秒); 区域化服务端上每人一份, 互不影响
+tick-budget-ms: 2
+
+# 出生保护 tick 数, 期间不响应外部踢出
+spawn-protection-ticks: 20
+
+# 位移速度(格/tick)。0.2 约等于原版步行 4 格/秒; 调大只是少发几次落位包, 不会让假人穿墙
+move-speed: 0.2
+
+# 单次 goto 的寻路上限: 节点数越多越能绕远路, 但也越吃区域线程的时间
+path-max-nodes: 4000
+# 单次 goto 的水平半径(格), 同时限制走直线的最远距离
+path-max-distance: 48
+
+# 开服时把上次在线的假人按存档拉回来; 关掉就只保留属性(皮肤、延迟、set 开关), 不自动上线
+restore-on-start: true
+
+# 消息覆盖(可选), 留空用内置中文
+messages: {}

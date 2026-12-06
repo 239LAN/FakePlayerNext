@@ -1,0 +1,472 @@
+/*
+ * FakePlayer - 239LAN_
+ * Copyright (C) 2026 239LAN_
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+package run.cxtech.fakeplayer.mojmap;
+
+import com.google.common.collect.HashMultimap;
+import com.google.common.collect.Multimap;
+import com.mojang.authlib.GameProfile;
+import com.mojang.authlib.properties.Property;
+import com.mojang.authlib.properties.PropertyMap;
+import java.lang.reflect.Field;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ClientInformation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import run.cxtech.fakeplayer.api.Actor;
+import run.cxtech.fakeplayer.api.BotBridge;
+import run.cxtech.fakeplayer.api.Locatable;
+import run.cxtech.fakeplayer.api.Scheduler;
+import run.cxtech.fakeplayer.bot.Bot;
+import run.cxtech.fakeplayer.bot.SpawnRequest;
+import run.cxtech.fakeplayer.bot.WorldKey;
+
+/**
+ * Mojang 映射下的假人实现。
+ *
+ * <p>Paper / Purpur / Leaf / Folia / Lophine 运行期都是 Mojang 映射，所以这份代码在它们上面零反射直接跑； 差异只由 {@link Scheduler} 承担。
+ *
+ * <p>创建走的是服务端自己的 {@code PlayerList#placeNewPlayer}：假人会正常出现在玩家列表、触发 join 事件、被其他插件认成玩家， 而不是一个半吊子实体。
+ */
+public final class MojmapBridge implements BotBridge {
+
+  private final MinecraftServer server;
+  private final Scheduler scheduler;
+  private final Logger log;
+  private final Map<UUID, ServerPlayer> online = new ConcurrentHashMap<>();
+
+  /** 延迟字段的探测结果: null 表示没找到, 只探一次。 */
+  private volatile Field latencyField;
+
+  private volatile boolean latencyProbed;
+
+  private final Object pingLock = new Object();
+
+  public MojmapBridge(Scheduler scheduler, Logger log) {
+    this.server = MinecraftServer.getServer();
+    this.scheduler = scheduler;
+    this.log = log;
+  }
+
+  /** 网关注入用: 平台层拿实体做别的判断时可以直接取。 */
+  public ServerPlayer playerOf(UUID id) {
+    return online.get(id);
+  }
+
+  @Override
+  public boolean exists(String name) {
+    return server != null && server.getPlayerList().getPlayerByName(name) != null;
+  }
+
+  @Override
+  public boolean spawn(Bot bot) {
+    ServerLevel level = level(bot.world());
+    if (level == null) {
+      log.warning("创建假人 " + bot.name() + " 失败: 找不到世界 " + bot.world());
+      return false;
+    }
+    return create(bot, level, bot.x(), bot.y(), bot.z(), bot.yaw(), bot.pitch());
+  }
+
+  private boolean create(
+      Bot bot, ServerLevel level, double x, double y, double z, float yaw, float pitch) {
+    ServerPlayer player = null;
+    try {
+      GameProfile profile = new GameProfile(bot.id(), bot.name());
+      player = new ServerPlayer(server, level, profile, ClientInformation.createDefault());
+      // Paper 的这个标记决定它被当成「真人」还是「假人」对待(统计、事件分支)
+      player.isRealPlayer = false;
+      player.setPos(x, y, z);
+      player.setYRot(yaw);
+      player.setXRot(pitch);
+      player.setOldPosAndRot();
+
+      FakeConnection connection = new FakeConnection();
+      server
+          .getPlayerList()
+          .placeNewPlayer(connection, player, CommonListenerCookie.createInitial(profile, false));
+      online.put(bot.id(), player);
+      return true;
+    } catch (RuntimeException e) {
+      log.log(Level.WARNING, "创建假人 " + bot.name() + " 时异常", e);
+      // placeNewPlayer 可能已经把假人塞进玩家列表, 失败时必须回收, 否则留下一个半死不活的幽灵玩家
+      if (player != null) {
+        try {
+          if (server.getPlayerList().getPlayer(player.getUUID()) != null) {
+            server.getPlayerList().remove(player);
+          }
+        } catch (RuntimeException ignored) {
+          log.warning("回收失败残留的假人实体: " + bot.name());
+        }
+      }
+      return false;
+    }
+  }
+
+  @Override
+  public void despawn(Bot bot, Runnable onDone) {
+    Runnable cleanup =
+        () -> {
+          ServerPlayer player = online.remove(bot.id());
+          try {
+            if (player != null) {
+              server.getPlayerList().remove(player);
+            }
+          } catch (RuntimeException e) {
+            log.log(Level.WARNING, "注销假人 " + bot.name() + " 时异常", e);
+          } finally {
+            if (onDone != null) {
+              onDone.run();
+            }
+          }
+        };
+    // retired 兜底: 区域化服务端上实体可能已被卸载, 实体调度器不会再执行任务,
+    // 不兜底的话假人会永远卡在 DESPAWNING、注册表里删不掉。
+    scheduler.atEntity(bot.id(), cleanup, () -> scheduler.global(cleanup));
+  }
+
+  @Override
+  public void tick(Bot bot) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null) {
+      return;
+    }
+    // 实体本身由服务端 tick, 这里只把坐标回写给公共层, 让 list 看到的是真实位置
+    bot.at(bot.world(), player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot());
+  }
+
+  @Override
+  public boolean alive(Bot bot) {
+    ServerPlayer player = online.get(bot.id());
+    return player != null && !player.isRemoved() && player.connection != null;
+  }
+
+  @Override
+  public boolean attack(Bot bot, UUID target) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null) {
+      return false;
+    }
+    Entity entity = findEntity(target);
+    if (entity == null) {
+      return false;
+    }
+    player.attack(entity);
+    return true;
+  }
+
+  @Override
+  public boolean mine(Bot bot, int x, int y, int z) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null) {
+      return false;
+    }
+    boolean ok = player.gameMode.destroyBlock(new BlockPos(x, y, z));
+    if (!ok) {
+      // 服务端不会给假人回客户端确认, 挖失败只能靠自己记一笔, 否则排查起来完全没有线索
+      log.fine(bot.name() + " 挖掘 " + x + " " + y + " " + z + " 未生效(方块可能已不存在)");
+    }
+    return ok;
+  }
+
+  @Override
+  public boolean use(Bot bot) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null || !(player.level() instanceof ServerLevel level)) {
+      return false;
+    }
+    ItemStack stack = player.getInventory().getSelectedItem();
+    Vec3 eye = player.getEyePosition();
+    BlockPos below = BlockPos.containing(player.getX(), player.getY() - 0.5, player.getZ());
+    BlockHitResult hit = new BlockHitResult(eye, Direction.UP, below, false);
+    player.gameMode.useItemOn(player, level, stack, InteractionHand.MAIN_HAND, hit);
+    return true;
+  }
+
+  @Override
+  public void swing(Bot bot, int hand) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null) {
+      return;
+    }
+    InteractionHand which = hand == 1 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+    player.swingAndResetAttackStrength(which, SwingAnimation.DEFAULT, true);
+  }
+
+  @Override
+  public void rotate(Bot bot, float yaw, float pitch) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null) {
+      return;
+    }
+    player.setYRot(yaw);
+    player.setXRot(pitch);
+    if (player.connection != null) {
+      player.connection.teleport(player.getX(), player.getY(), player.getZ(), yaw, pitch);
+    }
+  }
+
+  @Override
+  public void dropItem(Bot bot, boolean allStack) {
+    ServerPlayer player = online.get(bot.id());
+    if (player != null) {
+      player.drop(allStack);
+    }
+  }
+
+  @Override
+  public void send(Actor actor, String message) {
+    actor.send(message);
+  }
+
+  @Override
+  public SpawnRequest spawnPointOf(Actor actor) {
+    if (actor instanceof Locatable loc && actor.isPlayer() && loc.worldName() != null) {
+      return new SpawnRequest(
+          "", actor.name(), loc.worldName(), loc.x(), loc.y(), loc.z(), loc.yaw(), loc.pitch());
+    }
+    ServerLevel world = server.overworld();
+    BlockPos spawn = world.getLevelData().getRespawnData().globalPos().pos();
+    return new SpawnRequest(
+        "",
+        actor.name(),
+        world.dimension().identifier().toString(),
+        spawn.getX() + 0.5,
+        spawn.getY(),
+        spawn.getZ() + 0.5,
+        0f,
+        0f);
+  }
+
+  @Override
+  public UUID resolveEntity(String name) {
+    ServerPlayer player = server.getPlayerList().getPlayerByName(name);
+    if (player != null) {
+      return player.getUUID();
+    }
+    for (ServerLevel level : server.getAllLevels()) {
+      for (Entity entity : level.getEntities().getAll()) {
+        if (entity.getName().getString().equalsIgnoreCase(name)) {
+          return entity.getUUID();
+        }
+      }
+    }
+    return null;
+  }
+
+  @Override
+  public void rename(Bot bot, String oldName, String newName) {
+    // 名字是 GameProfile 的一部分(不可变), 只能重建实体; 位置、状态原样带过去
+    scheduler.atEntity(
+        bot.id(),
+        () -> {
+          ServerPlayer player = online.remove(bot.id());
+          if (player == null) {
+            return;
+          }
+          double x = player.getX();
+          double y = player.getY();
+          double z = player.getZ();
+          float yaw = player.getYRot();
+          float pitch = player.getXRot();
+          ServerLevel level = (ServerLevel) player.level();
+          try {
+            server.getPlayerList().remove(player);
+          } catch (RuntimeException e) {
+            log.log(Level.WARNING, "改名时注销旧实体失败: " + oldName, e);
+          }
+          if (!create(bot, level, x, y, z, yaw, pitch)) {
+            log.warning("改名后重建假人失败: " + oldName + " -> " + newName);
+          }
+        });
+  }
+
+  @Override
+  public int setSkin(Bot bot, String value, String signature) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null) {
+      return 0;
+    }
+    if (!replaceTexture(player, new Property("textures", value, signature))) {
+      return 0;
+    }
+    refreshProfile(player);
+    return 1;
+  }
+
+  @Override
+  public int clearSkin(Bot bot) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null) {
+      return 0;
+    }
+    if (!replaceTexture(player, null)) {
+      return 0;
+    }
+    refreshProfile(player);
+    return 1;
+  }
+
+  /**
+   * 换掉档案里的 textures 属性。
+   *
+   * <p>不能就地改: 假人创建时用的是 {@code new GameProfile(uuid, name)}, 拿到的那份属性表是不可变的空表,
+   * 直接 put 会抛 UnsupportedOperationException(实测踩到)。所以复制成可变表、换掉 textures、再造一份新档案装回去。
+   * 保留其余属性是刻意的 —— 别把别的插件塞进来的东西一起抹了。
+   */
+  private boolean replaceTexture(ServerPlayer player, Property textures) {
+    GameProfile current = player.gameProfile;
+    if (current == null) {
+      return false;
+    }
+    Multimap<String, Property> bag = HashMultimap.create(current.properties());
+    bag.removeAll("textures");
+    if (textures != null) {
+      bag.put("textures", textures);
+    }
+    player.gameProfile = new GameProfile(current.id(), current.name(), new PropertyMap(bag));
+    return true;
+  }
+
+  /**
+   * 让在场客户端重新认一遍这个人。
+   *
+   * <p>客户端只在「这个人加入玩家列表」的时候读一次皮肤属性, 光改服务端档案是没用的;
+   * 所以先把自己的条目从列表里摘掉, 再重新加回去, 客户端就当来了个新人, 按新属性重拉一次皮肤。
+   * 皮肤类插件的通行做法, 代价是本地客户端会看到他闪一下。
+   */
+  private void refreshProfile(ServerPlayer player) {
+    if (server == null) {
+      return;
+    }
+    server
+        .getPlayerList()
+        .broadcastAll(new ClientboundPlayerInfoRemovePacket(List.of(player.getUUID())));
+    server
+        .getPlayerList()
+        .broadcastAll(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(player)));
+  }
+
+  @Override
+  public String[] skinOf(String playerName) {
+    ServerPlayer player = server == null ? null : server.getPlayerList().getPlayerByName(playerName);
+    if (player == null || player.getGameProfile() == null) {
+      return null;
+    }
+    for (Property property : player.getGameProfile().properties().get("textures")) {
+      return new String[] {property.value(), property.signature()};
+    }
+    return null;
+  }
+
+  @Override
+  public boolean setPing(Bot bot, int millis) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null || player.connection == null) {
+      return false;
+    }
+    Field field = latencyField(player.connection);
+    if (field == null) {
+      return false;
+    }
+    try {
+      field.setInt(player.connection, millis);
+    } catch (ReflectiveOperationException | RuntimeException e) {
+      log.fine("写入延迟字段失败: " + e);
+      return false;
+    }
+    server
+        .getPlayerList()
+        .broadcastAll(
+            new ClientboundPlayerInfoUpdatePacket(
+                EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LATENCY),
+                List.of(player)));
+    return true;
+  }
+
+  /**
+   * 延迟字段挂在连接监听的父类上, 名字随版本改过(latency / ping), 这里按候选名往上找, 命中一次就缓存。
+   *
+   * <p>用反射而不是直接写字段: 这个字段在服务端里一直是私有且不稳定的, 编译期绑死等于把「换一个小版本就崩」
+   * 写进代码里。找不到字段不是致命错误, 只是 setping 回一句不可用。
+   */
+  private Field latencyField(Object listener) {
+    Field cached = latencyField;
+    if (cached != null || latencyProbed) {
+      return cached;
+    }
+    synchronized (pingLock) {
+      if (latencyProbed) {
+        return latencyField;
+      }
+      latencyProbed = true;
+      for (Class<?> c = listener.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+        for (String name : new String[] {"latency", "ping"}) {
+          try {
+            Field f = c.getDeclaredField(name);
+            if (f.getType() != int.class) {
+              continue;
+            }
+            f.setAccessible(true);
+            latencyField = f;
+            return f;
+          } catch (NoSuchFieldException ignored) {
+            // 试下一个候选名 / 父类
+          } catch (RuntimeException e) {
+            log.fine("延迟字段不可访问: " + c.getSimpleName() + "." + name + " (" + e + ")");
+          }
+        }
+      }
+      log.warning("当前服务端找不到延迟字段, setping 不可用(已试 latency / ping)");
+      return null;
+    }
+  }
+
+  private Entity findEntity(UUID id) {    for (ServerLevel level : server.getAllLevels()) {
+      Entity entity = level.getEntity(id);
+      if (entity != null) {
+        return entity;
+      }
+    }
+    return null;
+  }
+
+  private ServerLevel level(String world) {
+    if (server == null) {
+      return null;
+    }
+    if (world == null || world.isEmpty()) {
+      return server.overworld();
+    }
+    Identifier id = Identifier.tryParse(WorldKey.normalize(world));
+    if (id == null) {
+      return server.overworld();
+    }
+    ResourceKey<net.minecraft.world.level.Level> key = ResourceKey.create(Registries.DIMENSION, id);
+    ServerLevel level = server.getLevel(key);
+    return level != null ? level : server.overworld();
+  }
+}

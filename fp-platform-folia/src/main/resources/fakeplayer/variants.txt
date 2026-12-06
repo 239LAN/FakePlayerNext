@@ -1,0 +1,8 @@
+# FakePlayer 版本变体清单 (Folia / Lophine)
+# 格式: 变体标识=实现类全名
+# 顺序即优先级: 从上到下第一个 accepts(服务端版本) 为 true 的胜出。
+# 未命中的变体类不会被链接, 因此同一 jar 内可以并存多个版本实现。
+#
+# 支持范围: Folia 26.x (最新正式版与最新实验版同属 26.x, 只是构建号不同)
+# 26.x 与 Paper / Spigot 的 26.x 共用同一份 mojmap 变体: 三者的运行期都是 Mojang 映射。
+folia-26.x=run.cxtech.fakeplayer.mojmap.MojmapVariant

@@ -1,0 +1,20 @@
+# FakePlayer 版本变体清单
+# 格式: 变体标识=实现类全名
+# 顺序即优先级: 从上到下第一个 accepts(服务端版本) 为 true 的胜出。
+# 未命中的变体类不会被链接, 因此同一 jar 内可以并存多个版本实现。
+#
+# 排列方式刻意是「字节码版本从低到高」:
+# 服务端 JVM 只能加载不高于自己的 class 版本, 反过来排的话, 老服务端会先撞上
+# 高版本变体的 UnsupportedClassVersionError, 白白在日志里刷一条错误。
+# 按低到高排, 每个服务端总是在自己那一档命中, 永远碰不到比自己新的类。
+#
+# 支持范围: Paper 1.18.2 / 1.20.1 / 1.21.1 / 1.21.11 / 26.x
+# 各档实测状态见发布说明; 区间内的中间版本(1.19.x / 1.20.4 / 1.21.3 等)未逐版本实测。
+paper-1.18.2=run.cxtech.fakeplayer.nms.mc1182.Mc1182Variant
+paper-1.20.1=run.cxtech.fakeplayer.nms.mc1201.Mc1201Variant
+paper-1.21.1=run.cxtech.fakeplayer.nms.mc1211.Mc1211Variant
+paper-1.21.11=run.cxtech.fakeplayer.nms.mc12111.Mc12111Variant
+mojmap-26.x=fakeplayer/embedded/mc263.jar#run.cxtech.fakeplayer.mojmap.MojmapVariant
+
+# 最后一行写成 「内嵌jar#类名」: 26.x 变体是 Java 25 字节码, 摊在 jar 根上会让
+# Paper 1.20.5~1.21.x 的 PluginRemapper 整包失败, 只能藏进内嵌 jar 延迟加载。

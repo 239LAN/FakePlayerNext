@@ -1,0 +1,102 @@
+/*
+ * FakePlayerNext - 239LAN_
+ * Copyright (C) 2026 239LAN_
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+package run.cxtech.fakeplayer.command;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import run.cxtech.fakeplayer.api.Actor;
+import run.cxtech.fakeplayer.i18n.Messages;
+
+/**
+ * 自研命令分发器。
+ *
+ * <p>不再依赖 CommandAPI: 四个平台各自把原生命令入口接进来(Bukkit 的 plugin.yml、Fabric 的 Brigadier), 分发与参数校验只有这一份。
+ *
+ * <p>子命令别名也在这里解决: 别名只影响「怎么敲」, 权限、帮助、补全都仍以主名为准,
+ * 这样 create / add 不会各自长出一套权限节点。
+ */
+public final class CommandDispatcher {
+
+  private final Map<String, CommandSpec> specs = new ConcurrentHashMap<>();
+
+  /** 别名 -> 主名。 */
+  private final Map<String, String> aliases = new ConcurrentHashMap<>();
+
+  /** 消息表: 分发器自己也要回话(无权限), 不能把中文写死在这里。 */
+  private volatile Messages messages = new Messages();
+
+  public void messages(Messages value) {
+    if (value != null) {
+      this.messages = value;
+    }
+  }
+
+  public void register(CommandSpec spec) {
+    specs.put(spec.name().toLowerCase(Locale.ROOT), spec);
+  }
+
+  /** 给已有子命令挂一个别名。 */
+  public void alias(String alias, String target) {
+    if (alias == null || target == null || alias.isEmpty()) {
+      return;
+    }
+    aliases.put(alias.toLowerCase(Locale.ROOT), target.toLowerCase(Locale.ROOT));
+  }
+
+  public CommandSpec get(String name) {
+    if (name == null) {
+      return null;
+    }
+    String key = name.toLowerCase(Locale.ROOT);
+    String target = aliases.get(key);
+    return specs.get(target != null ? target : key);
+  }
+
+  public boolean known(String name) {
+    return get(name) != null;
+  }
+
+  /** 主名列表, 帮助里用。 */
+  public List<String> names() {
+    return specs.values().stream()
+        .map(CommandSpec::name)
+        .sorted()
+        .collect(java.util.stream.Collectors.toList());
+  }
+
+  /** 主名 + 别名, 用于补全: 敲 create 也能被补全出来。 */
+  public List<String> completions() {
+    List<String> out = new ArrayList<>(names());
+    out.addAll(aliases.keySet());
+    out.sort(String::compareTo);
+    return out;
+  }
+
+  /**
+   * 执行一条子命令。
+   *
+   * @return false 表示命令不存在(调用方据此输出帮助)
+   */
+  public boolean dispatch(Actor actor, String name, String[] args, Runnable usageSink) {
+    CommandSpec spec = get(name);
+    if (spec == null) {
+      return false;
+    }
+    if (!spec.permission().isEmpty() && !actor.hasPermission(spec.permission())) {
+      actor.send(messages.raw("prefix") + messages.raw("denied"));
+      return true;
+    }
+    if (args.length < spec.minArgs() || args.length > spec.maxArgs()) {
+      usageSink.run();
+      return true;
+    }
+    spec.handler().run(actor, args);
+    return true;
+  }
+}

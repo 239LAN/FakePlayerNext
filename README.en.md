@@ -1,0 +1,431 @@
+# FakePlayerNext
+
+Author: 239LAN_ | Version: alpha-1.0.1 | License: AGPL-3.0-only
+
+---
+
+# Part I — Usage Guide (for server administrators)
+
+## 1. Overview
+
+FakePlayerNext is a Minecraft server plugin that introduces simulated players ("bots") to the server.
+Bots are simulated by the server itself and do not require a real client, yet they log in, occupy player
+slots, move, attack, mine, use items and sleep in the same manner as real players. To the server they
+are ordinary player entities, and the same holds for online-player counts, third-party tools and
+external queries.
+
+The plugin is intended for the following use cases:
+
+- Maintaining player counts and keeping chunks active while the server is idle, so that world activity
+  does not come to a halt;
+- Occupying slots and holding queues before an official event begins;
+- Validating the behaviour of permissions, plugins and economy systems under a player load close to
+  reality;
+- Providing supporting characters for screenshots, promotional material and live streams.
+
+The plugin is limited to the bot feature set. It contains no web panel, performs no automatic update
+downloads, connects to no external service, and requires no keys or accounts.
+
+## 2. Feature Scope
+
+Creation and management: create, disconnect, rename, force-kill and clear bots in bulk, and list all
+current bots. The number of bots each player may create is capped by an administrator-configurable
+limit. Bots that are disconnected or killed retain a record and may be restored in their original state
+at any time.
+
+Actions and interaction: attack a designated target, mine a designated block, use the held item, look
+at a coordinate or a player, turn, sneak, sprint, jump, swing the arm, and walk in a given direction.
+Every action may be stopped mid-way.
+
+Inventory and items: view a bot's inventory and ender chest, switch the held hotbar slot, swap main and
+off hand, and drop a single item, a full stack or the entire inventory.
+
+Daily routine: put a bot to sleep in a nearby bed and wake it up, or enable automatic sleeping and
+waking, in which case the bot goes to bed and rises according to world time.
+
+Identity and automation: speak on behalf of the owner and execute arbitrary commands on the owner's
+behalf. Once a bot has been selected, subsequent commands may omit the name and use -s instead.
+
+Localisation and administration: built-in Chinese and English message sets, switchable in game;
+configuration reload, version query and server TPS query.
+
+## 3. Supported Platforms and Versions
+
+One package corresponds to one platform. Packages are not interchangeable, and two packages must not
+be installed at the same time.
+
+- Paper: 1.18.2, 1.20.1, 1.21.1, 1.21.11 and 26.x (including 26.3). A single Paper package supports all
+  of these versions; no per-version replacement is required.
+- Spigot: 1.21.1, 1.21.11 and 26.x.
+- Folia: 26.x, both the stable and the experimental builds.
+- Fabric: deferred; not provided in the current version.
+
+Intermediate versions within a supported range (for example 1.19.x, 1.20.4 and 1.21.3) have not been
+verified individually. Such versions generally work, but the startup log and actual test results should
+be treated as authoritative.
+
+## 4. Installation
+
+1. Place the package for the target platform into the server's plugins directory. Place exactly one.
+2. Restart the server. The startup log should report that the plugin has been enabled, together with
+   the name of the version variant that was selected.
+3. Enter /bot help in game to display the command list.
+
+The configuration file is plugins/FakePlayerNext/config.yml and is generated automatically on first
+startup. After editing, run /bot reload for the changes to take effect; a restart is not required.
+
+## 5. Common Commands
+
+The main command is /fakeplayer, which may also be written as /fp or /bot.
+
+/fp spawn <name>            Create a bot
+/fp list                    List all bots
+/fp status <name>           Show health, coordinates, latency and similar state
+/fp attack <name> <target>  Attack the target
+/fp mine <name> <coords>    Mine a block
+/fp invsee <name>           View the inventory
+/fp move <name> <dir> <n>   Walk in a straight line
+/fp goto <name> <coords>    Pathfind to the given position
+/fp ride <name> <entity>    Ride the given entity (stop to dismount)
+/fp skin <name> <player>    Copy the skin of an online player (a texture value is also accepted;
+                            reset restores the default)
+/fp setping <name> <ms>     Spoof latency (off restores the real value)
+/fp set <name> <key> <val>  Change a runtime property (invincible, collide, glow, invisible, fly,
+                            speed; list shows current values)
+/fp config [player]         Show a player's bot defaults (set <key> <value> to change, reset to clear)
+/fp sleep <name>            Sleep in the nearest bed
+/fp kickall                 Remove all bots
+/fp tps                     Show server TPS
+
+The complete list is defined by the output of /bot help.
+
+## 6. Permissions
+
+Permission nodes follow the pattern fakeplayer.command.<command> and correspond one-to-one with the
+commands. Nodes restricted to administrators by default include creation, disconnection, renaming,
+attacking, mining, inventory operations and bulk removal. Nodes available to ordinary players by
+default are the read-only commands only, namely listing, status, distance ordering and the version
+query.
+
+## 7. Cautions and Known Limitations
+
+First, this is an alpha release; interfaces and command behaviour may still change. Servers of
+importance should be validated in a test environment first.
+
+Second, Fabric is not supported at present, and packages for Paper, Spigot and Folia are not
+interchangeable.
+
+Third, on Folia the three commands for viewing the inventory, viewing the ender chest and dropping
+items return "not supported on this platform". The limitation arises because Folia's region threads do
+not permit cross-region data access; a callback-based implementation is planned for a later release.
+
+Fourth, current verification is dominated by single-bot, minute-scale tests. Preliminary data exists
+for dozens of concurrent bots (approximately 0.2 ms per bot per tick), but long-running high-load
+stress testing has not been completed. Set the per-player limit conservatively, in line with the
+server's actual capacity.
+
+Fifth, bot behaviour is simulated by the server and differs from that of a real client. Features
+involving client-side prediction, skin rendering and complex interface interaction are not fully
+equivalent to those of a real player, and anti-cheat systems may treat bots differently. Evaluate the
+plugin together with the anti-cheat configuration before enabling it.
+
+Sixth, bot movement is performed by the plugin through waypoint placement and does not go through
+server-side physics simulation. The advantage is controllable and explainable movement; the cost is
+that gravity, knockback and piston pushes do not affect bots. Pathfinding will not enter water, break
+blocks or place blocks, and reports that no path was found when the target is enclosed. On Folia,
+cross-region block reads are unavailable, so long-distance pathfinding fails more readily; a smaller
+path-max-distance is recommended there.
+
+Seventh, changing a skin modifies only the server-side game profile and the player-list update packet.
+The plugin never contacts Mojang to validate or download textures. On unsupported server versions the
+command explicitly returns "skins are not supported on this server version" rather than failing
+silently.
+
+Eighth, latency spoofing changes the latency value recorded by the server, which affects client
+display and statistics plugins alike; the bot performs no real round trip, so the value is presentational
+only and reflects no real network quality. Skins, spoofed latency and the properties applied through
+fp set are all written to the store under the plugin directory (data/bots.dat) and are restored after a
+bot is recreated (including through respawn) and after a server restart, with no need to set them again.
+
+Ninth, by default the plugin restores, approximately five seconds after startup, the bots that were
+online when the server last shut down. Bots that were manually disconnected are not brought back
+automatically, but their properties remain in the store and are reused when a bot of the same name is
+recreated. To disable automatic restoration, set restore-on-start to false in config.yml. Note that
+when upgrading from an older version, an existing config.yml is not amended with this key; add it
+manually, or delete the file so that it is regenerated.
+
+Tenth, the plugin uses no database, uploads nothing to external services and stores no third-party
+credentials. All data resides within the plugin directory and consists solely of config.yml and two
+text files under data/, which may be backed up and migrated directly.
+
+## 8. License and Acknowledgements
+
+This project is released under the AGPL-3.0-only license. Use, modification and redistribution are
+subject to its terms; the full text is provided in the LICENSE file at the repository root.
+
+The feature design refers to public documentation of comparable plugins such as FakePlayer-CE, with
+independent engineering decisions throughout. This project contains no code from those projects.
+
+---
+
+# Part II — Technical Documentation (for developers)
+
+## 1. Project Structure
+
+The project is a multi-module Gradle build organised into three tiers: the common layer, the version
+adaptation layer and the platform layer. Distribution packages cover Paper, Spigot and Folia (Fabric is
+deferred). Each package carries all bytecode it requires and depends at runtime only on the server
+itself.
+
+Modules and responsibilities:
+
+- fp-common: all platform-independent logic, including the bot model and registry, the action queue
+  and per-tick budget, the command framework and dispatcher, configuration, the message catalogue, the
+  core lifecycle and TPS sampling. Bytecode targets Java 8 so that lower version tiers can load it
+  directly.
+- fp-nms-mojmap: the 26.x adaptation layer, compiled against the paperweight dev bundle with full type
+  information and using Mojang mapping symbols directly, with no reflection on hot paths.
+- fp-nms-mc1182 / mc1201 / mc1211 / mc12111: four modern adaptation layers for 1.18.2 through 1.21.11,
+  each written against its own dev bundle with signatures checked through javap; no implementation is
+  shared between them.
+- fp-nms-spigot: the Spigot 26.x adaptation layer, compiled against the Spigot server jar with full
+  type information. Spigot 1.21.1 and 1.21.11 have separate modules because their servers use Spigot
+  mappings and carry a version suffix in class names.
+- fp-platform-paper / folia / spigot: platform entry points and Bukkit-side adaptation, including the
+  plugin main class, command registration, schedulers, the executor abstraction and the platform
+  implementations of BotExtras.
+
+The common layer carries a build-time guard task. If any symbol from org.bukkit, io.papermc, dev.folia,
+net.minecraft or net.fabricmc appears in fp-common, the build fails immediately. The guard has been
+verified through a negative test.
+
+## 2. Version Variant Mechanism
+
+Multiple version implementations coexist within a single jar and are selected at startup through the
+variants.txt manifest:
+
+- The manifest is located at /fakeplayer/variants.txt inside the jar, one entry per line in the form
+  "id=fully.qualified.ClassName"; the order defines precedence.
+- At startup the server version is read, and each variant is loaded through Class.forName and queried
+  through accepts(version); the first to return true wins.
+- Variant classes that are not selected are never linked, so co-packaging is safe. Class loading occurs
+  once during assembly; hot paths involve no reflection.
+- The manifest is deliberately ordered from the lowest to the highest bytecode version, so that a
+  lower-version server does not load a newer variant first and emit a meaningless
+  UnsupportedClassVersionError.
+- The 26.x variant is Java 25 bytecode. Placed flat at the jar root it would make the PluginRemapper of
+  Paper 1.20.5 through 1.21.x fail for the whole package, so it is packaged as a nested jar
+  (fakeplayer/embedded/mc263.jar), recorded in the manifest as "nested jar#class name" and defined on
+  demand by a dedicated minimal class loader.
+- When the version is unsupported, a single severe-level log entry states the current version and the
+  supported range, after which the plugin is disabled gracefully without a cascade of
+  NoSuchMethodErrors.
+
+Range allocation: mc1182 covers [1.18, 1.20), mc1201 covers [1.20, 1.21), mc1211 covers
+[1.21, 1.21.11), mc12111 covers [1.21.11, 1.26) and mojmap covers 26 and above. Intermediate versions
+within a range have not been tested individually, and startup-time symbol self-checks together with
+"insufficiently verified" annotations are not yet implemented; this is a known technical debt.
+
+## 3. Build Requirements
+
+The build machine must provide three JDKs, listed explicitly through
+org.gradle.java.installations.paths in gradle.properties: 17 for the paperweight preprocessing of 1.18.2
+and 1.20.1, 21 for 1.21.x, and 25 for 26.x and Java 25 bytecode.
+
+Key build constraints:
+
+- The 1.18.2, 1.20.1 and 1.21.1 tiers must enable reobf (REOBF_PRODUCTION). Otherwise the Mojang and
+  Spigot mappings diverge at runtime and produce NoClassDefFoundError.
+- 26.x and 1.21.11 require no reobf.
+- The Paper platform layer compiles against paper-api 1.20.1 with Java 17 bytecode, so that one code
+  base covers 1.18.2 through 26.x. Because 1.18.2 lacks the global region scheduler API, the repeating
+  method of the Scheduler interface and the LegacyPaperScheduler implementation are used instead.
+- The platform layer must not call server APIs introduced in newer versions directly; any method that
+  differs between versions is moved down into a variant or a scheduler implementation.
+
+Build commands (module level):
+
+    gradle --no-daemon --console=plain :guard :fp-common:build
+    gradle --no-daemon --console=plain :fp-platform-paper:build :fp-platform-spigot:build :fp-platform-folia:build
+
+Artifacts are written to each module's build/libs directory, named for example
+FakePlayerNext-paper-alpha-1.0.1.jar.
+
+## 4. Configuration
+
+The configuration file is plugins/FakePlayerNext/config.yml. Key names are unchanged from earlier
+versions so that existing configurations remain usable.
+
+- i18n.locale: language, zh_CN by default, en_US also available.
+- player-limit: maximum number of bots each player may create; 0 means unlimited; default 10.
+- attack-interval: interval between attack actions in ticks; default 12, close to the real player
+  attack cooldown.
+- tick-budget-ms: total per-tick time budget shared by all bots; default 2 ms. Actions exceeding the
+  budget are deferred automatically to subsequent ticks.
+- spawn-protection-ticks: spawn protection duration in ticks, during which external disconnection is
+  refused; default 20.
+- move-speed: movement speed in blocks per tick; default 0.2, approximately four blocks per second and
+  comparable to vanilla walking.
+- path-max-nodes: node limit for a single pathfinding search; default 4000. Reaching the limit is
+  treated as no path found, so that a single command cannot occupy a region thread for long.
+- path-max-distance: horizontal radius of a single search, which is also the maximum distance of a
+  single goto; default 48 blocks.
+- restore-on-start: whether, approximately five seconds after startup, the bots that were online at the
+  last shutdown are restored from the store; default true. When set to false the store is still
+  written, but no automatic restoration occurs.
+- messages: message override table in key-value form; empty entries fall back to the built-in text.
+
+## 5. Commands and Permission Nodes
+
+Permission nodes follow the pattern fakeplayer.command.<command>. Those open to all players by default
+(default: true) are list, status, distance, tps and version; the remainder are administrator-only by
+default. The spawn node additionally carries a create child node for compatibility with older
+configurations.
+
+There are forty-five command entry points, grouped by function below.
+
+- Creation and disconnection: spawn (aliases create, add), kick (aliases delete, del, remove), kickall,
+  kill, killall, respawn, rename, select (alias selection).
+- Queries: list, status, distance, tps, version, reload.
+- Actions: attack, mine, use, look, turn, stop, sneak, sprint, jump, tp, tphere, say, cmd.
+- Movement: move, goto, gotostop (alias gstop), ride.
+- Inventory: invsee, enderchest, drop, dropstack, dropinv, swap, hold.
+- Routine and scheduling: sleep, wakeup, autosleep, tick.
+- Appearance and latency: skin, setping.
+- Runtime properties and defaults: set, config.
+- Localisation: lang.
+
+The tick command pauses or resumes the reasoning and action scheduling of a single bot; with tick off
+the bot remains online but consumes no action budget. autosleep depends on the platform exposing world
+time and returns unsupported when the value cannot be read.
+
+The direction argument of move accepts north, south, east, west, ne, nw, se, sw, up, down, as well as
+forward, back, left, right and their initial letters; the relative directions are computed from the
+bot's current facing.
+
+goto uses grid-based A* pathfinding over standable cells only: a one-block step up and a three-block
+drop are permitted, while swimming, block breaking and block placing are not. When no route exists the
+command explicitly reports that no path was found and never detours beyond the radius. gotostop stops
+the bot mid-route.
+
+The target of ride may be any entity name, including custom names; stop dismounts the bot.
+
+If the second argument of skin is an online player name, that player's skin properties are copied; if it
+is a Base64 texture value, the value is used directly and may be followed by a signature argument;
+reset restores the default skin. The change is delivered to nearby clients by rebuilding the player's
+entry in the player list, so clients observe a brief flicker of the bot, which is expected.
+
+setping changes the latency field of the connection to the given number of milliseconds (0 to 3000) and
+pushes the new latency to nearby clients; the core layer writes the value back every 500 ms to prevent
+it from being overwritten by server-side recalculation. off disables spoofing.
+
+The property names accepted by set are fixed as invincible, collide, glow, invisible, fly and speed,
+with on or off as values; speed ranges from 0.05 to 1.0 (vanilla walking is 0.2). set <name> list
+prints the current value of all six properties.
+
+The keys accepted by config are autosleep, tick, invincible, invisible and speed. They apply to bots
+created or respawned by that player afterwards and do not retroactively modify running bots. Without
+arguments the command shows the caller's own defaults.
+
+## 6. Persistence and Restoration
+
+Persistence is handled by the BotStore interface in fp-common. The current implementation, FileBotStore,
+writes the data as two text files under data/ in the plugin directory: bots.dat, one line per bot, and
+prefs.dat, one line per player's defaults. The format is "key + tab + k=v&k=v", with keys and values URL
+encoded so that non-ASCII names and Base64 texture values cannot break the delimiters. Writes use a
+temporary file followed by an atomic replacement, so a terminated process cannot leave a partial file
+behind.
+
+A file backend was chosen over SQLite because the common layer carries no serialisation or database
+dependency: a single bot consists of a dozen short strings, and the cost of rewriting the whole file is
+far below that of introducing a driver. Replacing the backend requires only an implementation of
+BotStore (loadBots, saveBot, removeBot, loadPrefs, savePrefs and flush); neither the core layer nor the
+command layer needs to change.
+
+Each bot record contains the name, creator, world, coordinates and rotation, skin texture value and
+signature, spoofed latency, reasoning toggle, automatic sleep toggle, the six runtime properties, and a
+restore flag. The restore flag indicates whether the bot is to be brought back at the next startup: it
+is written as 1 on a graceful shutdown and as 0 on manual disconnection or death. Disconnected bots
+therefore do not return after a restart, while their properties remain available to a bot of the same
+name that is created later.
+
+Restoration proceeds as follows: on enable, the platform reads the store and, if restore-on-start is
+true and records exist, registers a countdown with the core layer. The heartbeat decrements each tick;
+once due, each bot is submitted to the scheduling thread that owns the target chunk and created there.
+Submission rather than direct creation is required because on regionised servers world writes must occur
+on the thread that owns the target region. A failed attempt is retried after five seconds, up to five
+rounds: on Folia the target region may not yet be ticking during the first seconds after startup, so a
+first-round failure is expected and the retry succeeds.
+
+## 7. Performance Design
+
+The per-tick cost is bounded by a shared Budget: the actions of all bots draw on a single time budget,
+and cursor rotation ensures that every bot receives scheduling, so that an increase in population does
+not raise MSPT linearly. Measured on Paper 26.3 with fifty bots, the five-second average MSPT is
+approximately 11.0 ms against an empty-server baseline of 0.4 ms, or roughly 0.2 ms per bot per tick,
+the greater part of which originates from the server's own player ticking; the common-layer cost stays
+within the budget.
+
+TPS sampling records tick timestamps in the core layer rather than reading a server API, because that
+API is provided only by Paper-derived servers and is absent on Spigot. Sampling capacity covers fifteen
+minutes at full tick rate, approximately 144 KB resident. The statistics windows are 1, 5 and 15
+minutes, computed as the number of ticks in the window divided by the elapsed time of the window;
+insufficient samples yield -1 rather than an inflated value.
+
+Threading model: command execution and entity operations occur on the threads the platform permits.
+Spigot and Paper use the main thread, Folia uses region threads. Command aliases are normalised to the
+canonical name at the routing entry point, preventing an alias from bypassing thread routing and
+operating on entities from the global thread; this fault was corrected in round eleven.
+
+## 8. Extension Points
+
+BotExtras is the platform capability interface. Every method carries a default implementation whose
+behaviour is to report "not supported on this platform" or to return an empty result. To add a platform
+capability, first add the method to BotExtras with a default implementation, then override it in the
+platform layers that support it; existing platforms and variants therefore continue to compile without
+the implementation.
+
+NmsVariant is the variant interface. It uses JDK types only (Host, Scheduler, BotBridge) and contains no
+net.minecraft symbols, so adding a version tier requires only a new module and a manifest line.
+
+## 9. Verification Status
+
+The following combinations have been verified on real servers: Paper 1.18.2-388, 1.20.1-196, 1.21.1-133,
+1.21.11-132 and 26.3-273; Spigot 1.21.1, 1.21.11 and 26.x; Folia 26.3-30 (stable) and 26.3-6
+(experimental), including concurrency at six and twenty bots and a kickall reset to zero.
+
+The baseline verification above covers the main paths of creation, listing, mining, attacking and
+disconnection. Features added after round ten (status queries, tombstone revival, inventory and item
+dropping, poses, selection, automatic sleep, locale switching and TPS) have been asserted item by item
+on Paper 26.3, Spigot 26.3 and Folia 26.3. Movement and pathfinding added in round thirteen (move, goto,
+gotostop and ride) were likewise measured on all three 26.3 platforms, with dedicated wall-avoidance,
+pit-avoidance, out-of-range and mid-route cancellation tests on Paper; a single pathfinding search
+completed within 60 ms, with no visible drop in TPS. Skins and spoofed latency added in round fourteen
+(skin and setping) were asserted item by item on all three 26.3 platforms: on Paper and Spigot the
+round trip of writing the profile and reading the same texture value back from the bot itself was
+verified, together with latency renewal; on Folia the console log confirmed that all operations ran on
+region threads; the exception log contained no lines on any platform.
+
+The set, config, per-player defaults and BotStore persistence of round fifteen were verified item by
+item on all three 26.3 platforms: properties, skins and latency were written to the store together and
+restored item by item after a bot of the same name was recreated; per-player defaults took effect on
+newly created and respawned bots; after a graceful shutdown and restart, the scripts asserted that
+online bots returned and disconnected bots did not, with properties identical to those before the
+shutdown; with restore-on-start set to false no automatic restoration occurred. On Folia, writing
+properties on region threads and restoring from the store were also verified.
+
+The following combinations have not yet been regression-tested against those feature batches: Paper
+1.18.2, 1.20.1 and 1.21.x; Spigot 1.21.x; and Folia 26.3-6. These regressions should be completed before
+release.
+
+It should further be noted that no real client participated in any of these rounds. Conclusions such as
+"the client renders the new skin", "the latency observed by the client is indeed 250 ms" and "other
+players can pass through the bot once collision is disabled" are therefore verified only as far as the
+packets sent by the server and the values recorded by it, without client-side confirmation. On Folia,
+command replies remain intermittent owing to asynchronous region threads; assertions there rely on the
+store files, the console log and list/status polling.
+
+Other known technical debt: inventory reads on Folia are cross-region accesses and require a
+callback-based implementation; intermediate versions lack symbol self-checks and verification-status
+annotations; concurrency and long-running stress testing remain incomplete; the Fabric platform is not
+implemented.

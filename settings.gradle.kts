@@ -1,0 +1,27 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        maven("https://repo.papermc.io/repository/maven-public/")
+        maven("https://maven.fabricmc.net/")
+    }
+}
+
+rootProject.name = "fakeplayer"
+
+// 公共层
+include("fp-common")
+
+// NMS 变体: 每个版本一份, 同一 jar 内共存, 启动时按服务端版本择一加载
+include("fp-nms-mojmap")   // 26.x (最新, 含 26.3)
+include("fp-nms-mc12111")  // 1.21.11
+include("fp-nms-mc1211")   // 1.21.1
+include("fp-nms-mc1201")   // 1.20.1
+include("fp-nms-mc1182")   // 1.18.2
+include("fp-nms-spigot12111") // Spigot 1.21.11
+include("fp-nms-spigot1211")  // Spigot 1.21.1
+include("fp-nms-spigot")   // Spigot 26.x
+
+// 平台层
+include("fp-platform-paper")
+include("fp-platform-folia")
+include("fp-platform-spigot")

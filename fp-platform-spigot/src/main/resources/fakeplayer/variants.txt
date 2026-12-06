@@ -1,0 +1,14 @@
+# FakePlayer 版本变体清单 (Spigot)
+# 格式: 变体标识=实现类全名
+# 顺序即优先级: 从上到下第一个 accepts(服务端版本) 为 true 的胜出。
+# 未命中的变体类不会被链接, 因此同一 jar 内可以并存多个版本实现。
+#
+# 排列方式是「字节码版本从低到高」: 服务端 JVM 只能加载不高于自己的 class 版本,
+# 反过来排的话老服务端会先撞上高版本变体的 UnsupportedClassVersionError, 白白在日志里刷错误。
+#
+# 支持范围: Spigot 1.21.1 / 1.21.11 / 26.x
+# 1.21.1 / 1.21.11 两档源码用 Mojang 名字写, 由构建期 reobf 成 Spigot 映射; 26.x 档本身已是 Mojang 名字。
+# 三档都没有反射调用。
+spigot-1.21.1=run.cxtech.fakeplayer.spigotnms.mc1211.Spigot1211Variant
+spigot-1.21.11=run.cxtech.fakeplayer.spigotnms.mc12111.Spigot12111Variant
+spigot-26.x=run.cxtech.fakeplayer.spigotnms.SpigotVariant
