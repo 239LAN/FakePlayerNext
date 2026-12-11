@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "fakeplayernext",
+  "version": "${version}",
+  "name": "FakePlayerNext",
+  "description": "假人插件 (Fabric 平台, Minecraft 26.3)",
+  "authors": ["239LAN_"],
+  "license": "AGPL-3.0-only",
+  "environment": "server",
+  "entrypoints": {
+    "main": ["run.cxtech.fakeplayer.fabric26.FabricMod"]
+  },
+  "mixins": ["fakeplayer.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": ">=26.3 <26.4",
+    "java": ">=25"
+  }
+}

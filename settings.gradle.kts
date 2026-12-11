@@ -31,3 +31,5 @@ include("fp-platform-spigot")
 
 // Fabric 平台: 独立文件夹, 自己一套 loom 构建
 include("fabric")
+// Fabric 26.3 平台: 同样独立一套 loom 构建, 26.x 用官方类名
+include("fabric26")
