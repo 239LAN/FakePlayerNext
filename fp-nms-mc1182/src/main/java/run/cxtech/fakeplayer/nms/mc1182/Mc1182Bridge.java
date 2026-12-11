@@ -6,6 +6,7 @@
 package run.cxtech.fakeplayer.nms.mc1182;
 
 import com.mojang.authlib.GameProfile;
+import java.lang.reflect.Field;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -31,6 +32,10 @@ import run.cxtech.fakeplayer.api.Scheduler;
 import run.cxtech.fakeplayer.bot.Bot;
 import run.cxtech.fakeplayer.bot.SpawnRequest;
 import run.cxtech.fakeplayer.bot.WorldKey;
+import com.mojang.authlib.properties.Property;
+import com.mojang.authlib.properties.PropertyMap;
+import java.util.List;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoPacket;
 
 /**
  * 1.18.2 的假人实现。
@@ -94,6 +99,11 @@ public final class Mc1182Bridge implements BotBridge {
 
       Mc1182Connection connection = new Mc1182Connection();
       server.getPlayerList().placeNewPlayer(connection, player);
+      // 已知缺口(本轮查证): 这一代 Paper 的 placeNewPlayer 把「真正入列」推迟到
+      // ServerGamePacketListenerImpl#playerJoinReady, 而那个字段只在 listener.tick() 里被消费;
+      // 玩家没进列表就不会被 tick, 于是假人建得出来、插件自己认得, 却进不了 PlayerList
+      // (Bukkit 查不到、选择器选不到、invsee/status 回「平台不支持」)。
+      // 要让 1.18.2 完全可用得另做一手:替它驱动入列, 同时绕开 listener.tick() 里的心跳超时。
       online.put(bot.id(), player);
       return true;
     } catch (RuntimeException e) {
@@ -189,6 +199,19 @@ public final class Mc1182Bridge implements BotBridge {
     BlockHitResult hit = new BlockHitResult(eye, Direction.UP, below, false);
     player.gameMode.useItemOn(player, level, stack, InteractionHand.MAIN_HAND, hit);
     return true;
+  }
+
+  @Override
+  public int useItem(Bot bot) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null) {
+      return 0;
+    }
+    ServerLevel level = player.getLevel();
+    // 走物品自己的使用逻辑: 钓竿在这里抛钩, 再调一次就是收竿。
+    ItemStack stack = player.getInventory().getSelected();
+    player.gameMode.useItem(player, level, stack, InteractionHand.MAIN_HAND);
+    return 1;
   }
 
   @Override
@@ -313,4 +336,106 @@ public final class Mc1182Bridge implements BotBridge {
     ServerLevel level = server.getLevel(key);
     return level != null ? level : server.overworld();
   }
+
+  @Override
+  public int setSkin(Bot bot, String value, String signature) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null) {
+      return 0;
+    }
+    if (!replaceTexture(player, new Property("textures", value, signature))) {
+      return 0;
+    }
+    refreshProfile(player);
+    return 1;
+  }
+
+  @Override
+  public int clearSkin(Bot bot) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null) {
+      return 0;
+    }
+    if (!replaceTexture(player, null)) {
+      return 0;
+    }
+    refreshProfile(player);
+    return 1;
+  }
+
+  /**
+   * 换掉档案里的 textures 属性。
+   *
+   * <p>这一代 authlib 的档案属性表是可变的(两参构造出来就是空的可写表), 就地换掉即可。
+   * 只动 textures 这一项是刻意的 —— 别把别的插件塞进来的属性一起抹了。
+   */
+  private boolean replaceTexture(ServerPlayer player, Property textures) {
+    GameProfile current = player.gameProfile;
+    if (current == null) {
+      return false;
+    }
+    PropertyMap bag = current.getProperties();
+    bag.removeAll("textures");
+    if (textures != null) {
+      bag.put("textures", textures);
+    }
+    return true;
+  }
+
+
+  @Override
+  public String[] skinOf(String playerName) {
+    ServerPlayer player = server == null ? null : server.getPlayerList().getPlayerByName(playerName);
+    if (player == null || player.getGameProfile() == null) {
+      return null;
+    }
+    for (Property property : player.getGameProfile().getProperties().get("textures")) {
+      return new String[] {property.getValue(), property.getSignature()};
+    }
+    return null;
+  }
+
+  /**
+   * 让在场客户端重新认一遍这个人。
+   *
+   * <p>客户端只在「这个人加入玩家列表」的时候读一次皮肤属性, 光改服务端档案是没用的;
+   * 所以先把自己的条目从列表里摘掉, 再重新加回去, 客户端就当来了个新人, 按新属性重拉一次皮肤。
+   */
+  private void refreshProfile(ServerPlayer player) {
+    if (server == null) {
+      return;
+    }
+    server
+        .getPlayerList()
+        .broadcastAll(
+            new ClientboundPlayerInfoPacket(
+                ClientboundPlayerInfoPacket.Action.REMOVE_PLAYER, List.of(player)));
+    server
+        .getPlayerList()
+        .broadcastAll(
+            new ClientboundPlayerInfoPacket(
+                ClientboundPlayerInfoPacket.Action.ADD_PLAYER, List.of(player)));
+  }
+
+  @Override
+  public boolean setPing(Bot bot, int millis) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null) {
+      return false;
+    }
+    // 这一代延迟字段就在实体上, 客户端的玩家列表也从这里读。
+    player.latency = millis;
+    if (server == null) {
+      return true;
+    }
+    server
+        .getPlayerList()
+        .broadcastAll(
+            new ClientboundPlayerInfoPacket(
+                ClientboundPlayerInfoPacket.Action.UPDATE_LATENCY, List.of(player)));
+    return true;
+  }
+
+
+
 }

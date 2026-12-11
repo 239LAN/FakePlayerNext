@@ -33,6 +33,15 @@ import run.cxtech.fakeplayer.api.Scheduler;
 import run.cxtech.fakeplayer.bot.Bot;
 import run.cxtech.fakeplayer.bot.SpawnRequest;
 import run.cxtech.fakeplayer.bot.WorldKey;
+import com.google.common.collect.HashMultimap;
+import com.google.common.collect.Multimap;
+import com.mojang.authlib.properties.Property;
+import com.mojang.authlib.properties.PropertyMap;
+import java.util.List;
+import java.util.EnumSet;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import java.lang.reflect.Field;
 
 /**
  * Mojang 映射下的假人实现。
@@ -209,6 +218,19 @@ public final class Spigot12111Bridge implements BotBridge {
   }
 
   @Override
+  public int useItem(Bot bot) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null) {
+      return 0;
+    }
+    ServerLevel level = (ServerLevel) player.level();
+    // 走物品自己的使用逻辑: 钓竿在这里抛钩, 再调一次就是收竿。
+    ItemStack stack = player.getInventory().getSelectedItem();
+    player.gameMode.useItem(player, level, stack, InteractionHand.MAIN_HAND);
+    return 1;
+  }
+
+  @Override
   public void swing(Bot bot, int hand) {
     ServerPlayer player = online.get(bot.id());
     if (player == null) {
@@ -331,4 +353,152 @@ public final class Spigot12111Bridge implements BotBridge {
     ServerLevel level = server.getLevel(key);
     return level != null ? level : server.overworld();
   }
+
+  @Override
+  public int setSkin(Bot bot, String value, String signature) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null) {
+      return 0;
+    }
+    if (!replaceTexture(player, new Property("textures", value, signature))) {
+      return 0;
+    }
+    refreshProfile(player);
+    return 1;
+  }
+
+  @Override
+  public int clearSkin(Bot bot) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null) {
+      return 0;
+    }
+    if (!replaceTexture(player, null)) {
+      return 0;
+    }
+    refreshProfile(player);
+    return 1;
+  }
+
+  /**
+   * 换掉档案里的 textures 属性。
+   *
+   * <p>不能就地改: 假人创建时用的是 {@code new GameProfile(uuid, name)}, 拿到的那份属性表是不可变的空表,
+   * 直接 put 会抛 UnsupportedOperationException。所以复制成可变表、换掉 textures、再造一份新档案装回去。
+   * 保留其余属性是刻意的 —— 别把别的插件塞进来的东西一起抹了。
+   */
+  private boolean replaceTexture(ServerPlayer player, Property textures) {
+    GameProfile current = player.gameProfile;
+    if (current == null) {
+      return false;
+    }
+    Multimap<String, Property> bag = HashMultimap.create(current.properties());
+    bag.removeAll("textures");
+    if (textures != null) {
+      bag.put("textures", textures);
+    }
+    player.gameProfile = new GameProfile(current.id(), current.name(), new PropertyMap(bag));
+    return true;
+  }
+
+  @Override
+  public String[] skinOf(String playerName) {
+    ServerPlayer player = server == null ? null : server.getPlayerList().getPlayerByName(playerName);
+    if (player == null || player.getGameProfile() == null) {
+      return null;
+    }
+    for (Property property : player.getGameProfile().properties().get("textures")) {
+      return new String[] {property.value(), property.signature()};
+    }
+    return null;
+  }
+
+  /**
+   * 让在场客户端重新认一遍这个人。
+   *
+   * <p>客户端只在「这个人加入玩家列表」的时候读一次皮肤属性, 光改服务端档案是没用的;
+   * 所以先把自己的条目从列表里摘掉, 再重新加回去, 客户端就当来了个新人, 按新属性重拉一次皮肤。
+   */
+  private void refreshProfile(ServerPlayer player) {
+    if (server == null) {
+      return;
+    }
+    server
+        .getPlayerList()
+        .broadcastAll(new ClientboundPlayerInfoRemovePacket(List.of(player.getUUID())));
+    server
+        .getPlayerList()
+        .broadcastAll(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(player)));
+  }
+
+  @Override
+  public boolean setPing(Bot bot, int millis) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null || player.connection == null) {
+      return false;
+    }
+    Field field = latencyField(player.connection);
+    if (field == null) {
+      return false;
+    }
+    try {
+      field.setInt(player.connection, millis);
+    } catch (ReflectiveOperationException | RuntimeException e) {
+      log.fine("写入延迟字段失败: " + e);
+      return false;
+    }
+    if (server == null) {
+      return true;
+    }
+    server
+        .getPlayerList()
+        .broadcastAll(
+            new ClientboundPlayerInfoUpdatePacket(
+                EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LATENCY),
+                List.of(player)));
+    return true;
+  }
+
+  /**
+   * 找连接上的延迟字段。
+   *
+   * <p>这一代把它挪进了 {@code ServerCommonPacketListenerImpl}, 名字在不同小版本间还改过, 干脆按名字探一次。
+   * 「探不到」这件事只记一遍, 别每个假人刷一行警告。
+   */
+  private Field latencyField(Object listener) {
+    Field cached = latencyField;
+    if (cached != null || latencyProbed) {
+      return cached;
+    }
+    synchronized (pingLock) {
+      if (latencyProbed) {
+        return latencyField;
+      }
+      latencyProbed = true;
+      for (Class<?> c = listener.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+        for (String name : new String[] {"latency", "ping"}) {
+          try {
+            Field f = c.getDeclaredField(name);
+            if (f.getType() != int.class) {
+              continue;
+            }
+            f.setAccessible(true);
+            latencyField = f;
+            return f;
+          } catch (NoSuchFieldException ignored) {
+            // 试下一个候选名 / 父类
+          } catch (RuntimeException e) {
+            log.fine("延迟字段不可访问: " + c.getSimpleName() + "." + name + " (" + e + ")");
+          }
+        }
+      }
+      log.warning("当前服务端找不到延迟字段, setping 不可用(已试 latency / ping)");
+      return null;
+    }
+  }
+
+  private volatile Field latencyField;
+  private volatile boolean latencyProbed;
+  private final Object pingLock = new Object();
+
 }

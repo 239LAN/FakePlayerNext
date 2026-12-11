@@ -1,6 +1,6 @@
 # FakePlayerNext
 
-作者：239LAN_　｜　版本：alpha-1.0.2　｜　许可：AGPL-3.0-only
+作者：239LAN_　｜　版本：alpha-1.0.3　｜　许可：AGPL-3.0-only
 
 ---
 
@@ -217,7 +217,7 @@ mc12111 覆盖 [1.21.11, 1.26)，mojmap 覆盖 26 及以上。区间内中间版
     gradle --no-daemon --console=plain :guard :fp-common:build
     gradle --no-daemon --console=plain :fp-platform-paper:build :fp-platform-spigot:build :fp-platform-folia:build
 
-产物位于各模块 build/libs 目录下，命名形如 FakePlayerNext-paper-alpha-1.0.2.jar。
+产物位于各模块 build/libs 目录下，命名形如 FakePlayerNext-paper-alpha-1.0.3.jar。
 
 ## 四、配置文件
 

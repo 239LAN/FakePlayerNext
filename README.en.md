@@ -1,6 +1,6 @@
 # FakePlayerNext
 
-Author: 239LAN_ | Version: alpha-1.0.2 | License: AGPL-3.0-only
+Author: 239LAN_ | Version: alpha-1.0.3 | License: AGPL-3.0-only
 
 ---
 
@@ -276,7 +276,7 @@ Build commands (module level):
     gradle --no-daemon --console=plain :fp-platform-paper:build :fp-platform-spigot:build :fp-platform-folia:build
 
 Artifacts are written to each module's build/libs directory, named for example
-FakePlayerNext-paper-alpha-1.0.2.jar.
+FakePlayerNext-paper-alpha-1.0.3.jar.
 
 ## 4. Configuration
 
