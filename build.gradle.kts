@@ -5,7 +5,7 @@ plugins {
 
 allprojects {
     group = "run.cxtech"
-    version = "alpha-1.0.4"
+    version = "alpha-1.0.5"
 }
 
 subprojects {
@@ -31,7 +31,7 @@ subprojects {
             "fp-common" -> 8
             "fp-nms-mc1182", "fp-nms-mc1201" -> 17
             "fp-nms-mc1211", "fp-nms-mc12111", "fp-nms-spigot1211", "fp-nms-spigot12111" -> 21
-            "fp-nms-mojmap", "fp-nms-spigot" -> 25
+            "fp-nms-mojmap", "fp-nms-spigot", "fabric26" -> 25
             "fabric" -> 21
             else -> 17
         }

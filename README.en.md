@@ -67,7 +67,7 @@ be installed at the same time.
   of these versions; no per-version replacement is required.
 - Spigot: 1.21.1, 1.21.11 and 26.x.
 - Folia: 26.x, both the stable and the experimental builds.
-- Fabric: 1.21.1, provided as a separate, self-contained mod jar.
+- Fabric: 1.21.1 and 26.3, each provided as a separate, self-contained mod jar.
 
 Intermediate versions within a supported range (for example 1.19.x, 1.20.4 and 1.21.3) have not been
 verified individually. Such versions generally work, but the startup log and actual test results should
@@ -122,8 +122,9 @@ query.
 First, this is an alpha release; interfaces and command behaviour may still change. Servers of
 importance should be validated in a test environment first.
 
-Second, the Fabric build currently covers only five core paths (create, drive, attack, mine, despawn);
-packages for Paper, Spigot and Folia are not interchangeable with it.
+Second, packages are not interchangeable across platforms: Paper, Spigot and Folia belong to the
+Bukkit family, while Fabric 1.21.1 and Fabric 26.3 each need their own module. Installing the wrong
+one fails at startup instead of degrading silently.
 
 Third, on Folia the three commands for viewing the inventory, viewing the ender chest and dropping
 items return "not supported on this platform". The limitation arises because Folia's region threads do
@@ -493,7 +494,21 @@ packets sent by the server and the values recorded by it, without client-side co
 command replies remain intermittent owing to asynchronous region threads; assertions there rely on the
 store files, the console log and list/status polling.
 
+Round 20 adds a second Fabric module for Minecraft 26.3. Starting with 26.x, Mojang ships the game jar
+unobfuscated: there are no official mappings, Fabric has no yarn for it, and intermediary sits at 0.0.0.
+The module therefore feeds Loom an empty tiny file as an identity mapping, so class names are identical
+at compile time and at runtime and Mixin needs no remapping. It is a separate module because Loom can
+only bind one Minecraft version per project, and because 26.x renamed a number of APIs. Every difference
+was checked against javap rather than guessed: permissions moved to PermissionSet, authlib 10 turned
+GameProfile into a record (name()/properties()), Inventory#selected became private (getSelectedSlot /
+setSelectedSlot), teleportTo and drop gained parameters (Set<Relative>, Prediction), getMinBuildHeight /
+getMaxBuildHeight became getMinY / getMaxY, setInvulnerable was removed in favour of
+abilities.invulnerable, FoodData lost setExhaustion, and ChatFormatting lost isFormat(). On a real 26.3
+server with loader 0.20.1 the five core paths passed (create, drive, attack, mine, despawn) plus the
+invincible / pickup / food / fly switches, inventory pickup on and off, the text fallback of the menu,
+TPS sampling and store-based restore after a restart, all with zero exception lines.
+
 Other known technical debt: inventory reads on Folia are cross-region accesses and require a
 callback-based implementation; intermediate versions lack symbol self-checks and verification-status
-annotations; concurrency and long-running stress testing remain incomplete; the Fabric platform covers only the
-five core paths, with the chest GUI menu and the remaining commands not yet ported.
+annotations; concurrency and long-running stress testing remain incomplete; both Fabric modules currently cover the core paths and the
+switch commands, with the chest GUI menu and the remaining commands not yet ported.

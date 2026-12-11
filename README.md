@@ -1,6 +1,6 @@
 # FakePlayerNext
 
-作者：239LAN_　｜　版本：alpha-1.0.4　｜　许可：AGPL-3.0-only
+作者：239LAN_　｜　版本：alpha-1.0.5　｜　许可：AGPL-3.0-only
 
 ---
 
@@ -54,7 +54,7 @@ FakePlayerNext 是面向 Minecraft 服务端的一款假人插件。假人由服
   无需按版本更换。
 - Spigot：1.21.1、1.21.11、26.x。
 - Folia：26.x 正式版与实验版。
-- Fabric：暂缓，当前版本不提供。
+- Fabric：1.21.1 与 26.3 各一份独立模组，放进 mods 即可。
 
 版本区间内的中间版本（例如 1.19.x、1.20.4、1.21.3）未逐版本验证。此类版本通常可用，但请以实际
 启动日志与测试结果为准。
@@ -103,7 +103,8 @@ FakePlayerNext 是面向 Minecraft 服务端的一款假人插件。假人由服
 
 第一，本版本处于 alpha 阶段，接口与命令行为仍可能调整。重要服务端请先在测试环境验证。
 
-第二，当前不支持 Fabric 平台；Paper、Spigot、Folia 三类服务端的包互不通用。
+第二，五类包互不通用：Paper / Spigot / Folia 属 Bukkit 系，Fabric 1.21.1 与 Fabric 26.3 各一份，选错
+平台会在启动时直接报错，不会静默失效。
 
 第三，在 Folia 平台上，查看背包、查看末影箱与丢弃物品三类命令会返回「当前平台不支持」。该限制
 源于 Folia 的区域线程不允许跨区域读取数据，后续版本将改为回调式实现。
@@ -174,8 +175,12 @@ Spigot、Folia 三个 Bukkit 系平台，另有独立的 Fabric 模组；每个�
   另有独立模块，因其服务端使用 Spigot 映射且类名带版本后缀。
 - fp-platform-paper / folia / spigot：平台入口与 Bukkit 侧适配，包括插件主类、命令注册、调度器、
   执行者抽象与 BotExtras 的平台实现。
-- fabric：Fabric 平台，独立一套 Loom 构建与 Mojang 映射，入口是 FabricMod，命令注册、调度与
+- fabric：Fabric 1.21.1 平台，独立一套 Loom 构建与 Mojang 映射，入口是 FabricMod，命令注册、调度与
   BotExtras 实现都在这一层，产物为自包含的模组 jar。
+- fabric26：Fabric 26.3 平台。26.x 起官方 jar 不再混淆，没有 mojang mappings 也没有 yarn，
+  intermediary 是 0.0.0，因此这一支用一份空的 tiny 当 identity 映射（fabric26/mappings/identity.jar），
+  编译期与运行期都是同一套官方类名（Identifier、getSelectedItem、swingAndResetAttackStrength 等），
+  Mixin 无需 remap。其余结构与 fabric 一致，单独成模块是因为 Loom 一个工程只能锁定一个 Minecraft 版本。
 
 公共层设有构建期门禁任务 guard：一旦 fp-common 中出现 org.bukkit、io.papermc、dev.folia、
 net.minecraft 或 net.fabricmc 的符号，构建立即失败。该门禁已完成负向验证。
@@ -220,7 +225,7 @@ mc12111 覆盖 [1.21.11, 1.26)，mojmap 覆盖 26 及以上。区间内中间版
     gradle --no-daemon --console=plain :guard :fp-common:build
     gradle --no-daemon --console=plain :fp-platform-paper:build :fp-platform-spigot:build :fp-platform-folia:build
 
-产物位于各模块 build/libs 目录下，命名形如 FakePlayerNext-paper-alpha-1.0.4.jar。
+产物位于各模块 build/libs 目录下，命名形如 FakePlayerNext-paper-alpha-1.0.5.jar。
 
 ## 四、配置文件
 
@@ -390,7 +395,7 @@ per-player 模拟距离」, 不再谎称是 Spigot 的限制。本轮另对 Pape
 ### Fabric 平台
 
 新增 fabric/ 独立模块：Loom 构建、官方 Mojang 映射，目标 Minecraft 1.21.1、Java 21，产物
-FakePlayerNext-fabric-alpha-1.0.4.jar 把公共层一并打进 jar，直接放进 mods 即可，不依赖任何 Bukkit 兼容层。
+FakePlayerNext-fabric-alpha-1.0.5.jar 把公共层一并打进 jar，直接放进 mods 即可，不依赖任何 Bukkit 兼容层。
 Fabric 上没有 Bukkit 那一层，因此命令改走 Brigadier（/bot 与 /fakeplayer，需 2 级权限），但命令解析、
 别名与文案仍复用公共层的 CommandDispatcher，两个平台只维护一份规则；生命周期由
 MinecraftServer#loadLevel 结束后的 Mixin 回调接线，每 tick 驱动一次；假人的连接是一个占位实现
@@ -403,8 +408,41 @@ list 归零、实体不再存在）。过程中曾出现「攻击与挖掘无效
 范围（spawn-protection=16）内，方块破坏被服务端拒绝，而满血 20 点的僵尸也不是空手一拳能打死的；关上
 出生点保护、换成 1 点血的僵尸后即通过。
 
-尚未迁移到 Fabric 的部分：箱子式图形设置菜单（回落为文字菜单）、跨版本（目前只做 1.21.1）、其余命令
-在 Fabric 上的逐条回归，以及公共层里依赖 Bukkit 权限与事件的功能。
+尚未迁移到 Fabric 的部分：箱子式图形设置菜单（回落为文字菜单）、跨版本（1.21.1 之外只有下节所述的
+26.3）、其余命令在 Fabric 上的逐条回归，以及公共层里依赖 Bukkit 权限与事件的功能。
+
+### Fabric 26.3
+
+fabric26/ 是独立的第二个 Fabric 模块，目标 Minecraft 26.3、Java 25，产物
+FakePlayerNext-fabric26-alpha-1.0.5.jar 同样是自包含模组。之所以另开模块而不是在原模块里加分支：
+Loom 一个工程只能锁定一个 Minecraft 版本，而 26.x 的类名与 1.21.x 不是同一套。26.3 起官方 jar 不再
+混淆，Mojang 也不再提供 mappings、Fabric 侧没有 yarn、intermediary 版本号为 0.0.0，因此这一支喂一份
+空的 tiny 当 identity 映射：类名原样保留，编译期与运行期同名，Mixin 不需要 remap。构建用 Loom 1.20.1
+加 Gradle 9.9.4（Loom 1.20.1 要求 Gradle ≥ 9.9）。
+
+26.3 相对 1.21.x 的接口差异，这一轮逐条对着 javap 核对后改写，没有靠命名猜测：权限体系换成
+PermissionSet（CommandSourceStack#hasPermission(int) 不存在了，改判 permissions().hasPermission(
+Permissions.COMMANDS_GAMEMASTER)）；authlib 升到 10.x，GameProfile 变成 record，getName/getProperties
+改成 name/properties；Inventory 的 selected 字段变私有，改用 getSelectedSlot/setSelectedSlot；
+teleportTo 与 drop 都多了参数（Set<Relative> 与 Prediction）；Level 的 getMinBuildHeight/getMaxBuildHeight
+改为 getMinY/getMaxY；setInvulnerable 移除，改走 abilities.invulnerable 加 onUpdateAbilities；
+FoodData 去掉了 setExhaustion（无限饱食改为每 tick 顶满饥饿与饱和）；ChatFormatting 去掉了
+isFormat()，按枚举序判断颜色与格式；ChatFormatting 的 § 解析、连接桩的 ProtocolInfo 协议注册也随
+Connection 的新签名重写。
+
+实测（Fabric 26.3 + fabric-loader 0.20.1，flat 世界，异常日志 0 行）：建人后 joined the game、list
+可见、status 可读；驱动（tp、sneak、sprint、jump、turn）后 status 回读坐标 10/-59/10 与朝向 90/15，
+与命令一致；攻击对 1 点血目标造成伤害（Health 由 1.0 降到 0.0）；挖掘后目标方块变 air；kick 后 list
+归零、玩家实体不存在。另外通过了开关类命令：invincible、pickup、food、fly 三项设置后 status 回读为
+「无敌 开 / 飞行 开 / 拾取 关 / 饱食∞ 开」，拾取关闭时脚下的钻石不进包，重新打开后同位置掉落的钻石
+进包（x5）；menu 回落为文字菜单且能正确列出七项；tps 采样 2429 tick 为 20.0/20.0/20.0；重启服务端后
+BotStore 自动还原了上一轮建的假人。
+
+测试中有两处误导值得记下：一是同名怪物成群时，按名字解析目标会命中远处那一只（世界里有十几只刷怪
+产生的 Zombie/Spider），表现为「攻击无效」，实际伤害已结算，后续测试改为清场后只留一只目标；二是
+flat 世界正午时 1 点血的僵尸会在阳光下被烧死，看起来像「召唤即消失」，设 midnight 后才稳定。
+
+尚未覆盖：26.3 上其余四十余条命令未逐条回归；图形设置菜单仍是文字回落；26.4 的接口差异未验证。
 
 另需说明：上述轮次均无真实客户端参与，因此「客户端确实渲染了新皮肤」「客户端所见延迟确为
 250 毫秒」「关闭碰撞后其他玩家确实可穿过假人」等结论，仅验证至服务端发出的数据包与服务端记录，
@@ -412,4 +450,5 @@ list 归零、实体不再存在）。过程中曾出现「攻击与挖掘无效
 控制台日志与 list、status 轮询为准。
 
 其他已知技术债：Folia 上的背包读取为跨区域访问，需改为回调式实现；中间版本缺少符号自检与验证
-状态标注；并发与长时间存活压测尚不完整；Fabric 平台目前只完成上述五个基础链路，其余命令与图形菜单仍未迁移。
+状态标注；并发与长时间存活压测尚不完整；Fabric 1.21.1 与 26.3 两个模组目前只完成基础链路与开关类
+命令，其余命令与图形菜单仍未迁移。
