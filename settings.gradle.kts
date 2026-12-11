@@ -31,5 +31,11 @@ include("fp-platform-spigot")
 
 // Fabric 平台: 独立文件夹, 自己一套 loom 构建
 include("fabric")
-// Fabric 26.3 平台: 同样独立一套 loom 构建, 26.x 用官方类名
-include("fabric26")
+// Fabric 26.3 平台: 同样独立一套 loom 构建, 26.x 用官方类名。
+// 它用的 Loom 1.20.1 要求 Gradle >= 9.9, 而 1.21.1 的 fabric 模块仍停在 Loom 1.13.6 (Gradle 9.1 即可),
+// 两套 Loom 无法共存于同一次配置。所以在旧 Gradle 上直接跳过它, 其余模块照常构建, 而不是让整仓配置失败。
+if (GradleVersion.current() >= GradleVersion.version("9.9")) {
+    include("fabric26")
+} else {
+    println("跳过 fabric26: 它需要 Gradle 9.9 及以上 (当前 ${GradleVersion.current().version}), 其余模块不受影响")
+}

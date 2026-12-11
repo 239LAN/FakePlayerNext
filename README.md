@@ -224,6 +224,11 @@ mc12111 覆盖 [1.21.11, 1.26)，mojmap 覆盖 26 及以上。区间内中间版
 
     gradle --no-daemon --console=plain :guard :fp-common:build
     gradle --no-daemon --console=plain :fp-platform-paper:build :fp-platform-spigot:build :fp-platform-folia:build
+    gradle --no-daemon --console=plain :fabric:build      # Gradle 9.1 即可 (Loom 1.13.6)
+    gradle --no-daemon --console=plain :fabric26:build    # 需要 Gradle 9.9 及以上 (Loom 1.20.1 的下限)
+
+两个 Fabric 模块各用一套 Loom，不能在同一次配置里共存。settings.gradle.kts 里做了判断：Gradle 低于
+9.9 时跳过 fabric26 并打印一行提示，其余模块照常构建；要出 26.3 的包，用 Gradle 9.9 以上跑一次即可。
 
 产物位于各模块 build/libs 目录下，命名形如 FakePlayerNext-paper-alpha-1.0.5.jar。
 
