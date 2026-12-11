@@ -1,6 +1,6 @@
 # FakePlayerNext
 
-Author: 239LAN_ | Version: alpha-1.0.3 | License: AGPL-3.0-only
+Author: 239LAN_ | Version: alpha-1.0.7 | License: AGPL-3.0-only
 
 ---
 
@@ -57,6 +57,11 @@ weight table.
 
 Localisation and administration: built-in Chinese and English message sets, switchable in game;
 configuration reload, version query and server TPS query.
+
+Error reporting (telemetry): when the plugin itself throws, or a feature cannot be carried out, a
+sanitised report is sent to a receiving endpoint, so that problems which only occur on one particular
+server version can be located. It is enabled by default, prints a warning line on startup explaining
+how to turn it off, and its scope, sanitising rules and opt-out are described in chapter 7, item 13.
 
 ## 3. Supported Platforms and Versions
 
@@ -168,9 +173,33 @@ recreated. To disable automatic restoration, set restore-on-start to false in co
 when upgrading from an older version, an existing config.yml is not amended with this key; add it
 manually, or delete the file so that it is regenerated.
 
-Tenth, the plugin uses no database, uploads nothing to external services and stores no third-party
-credentials. All data resides within the plugin directory and consists solely of config.yml and two
-text files under data/, which may be backed up and migrated directly.
+Tenth, the plugin uses no database and stores no third-party credentials. Apart from the error
+reporting described in item 13, nothing is sent to any external service. Operational data resides
+within the plugin directory, consisting of config.yml plus the text files under data/, which may be
+backed up and migrated directly.
+
+Thirteenth, error reporting (telemetry) is enabled by default. When the plugin throws, fails to start,
+detects that the previous run ended uncleanly (i.e. a crash), or sees a single tick exceed 50 ms, it
+sends a sanitised report to http://162.14.119.232:7801/report. Only whitelisted fields are included:
+plugin version, platform and MC version, Java version, exception class and message, the stack frames
+belonging to this plugin, the triggering command name, the bot count, and the last two hundred lines
+of this plugin's own log. It never collects: player names (always masked as P1, P2), UUIDs, chat
+contents, IP addresses, server address or name, MOTD, world names or coordinates, file paths (only the
+file name is kept), the installed plugin list, or configuration contents. Every field is scrubbed a
+second time and self-checked before sending; a report that fails the check is dropped whole.
+
+There are three ways to disable it: set telemetry.enabled to false in config.yml and restart; run
+/fp telemetry off at runtime; or remove the section and fall back to the default (enabled). To see
+exactly what would be sent, run /fp telemetry preview, which prints content produced by the real
+assembly path without sending it. Every report that is actually sent also leaves an identical copy
+under data/telemetry/reports for auditing. A given problem is reported once per version, later
+occurrences are only counted and summarised at shutdown; each server sends at most three per hour and
+twenty per session. The Fabric build uses config/fakeplayernext/telemetry.properties with the same
+keys.
+
+Be aware that this feature uploads fragments of this plugin's own log to an external host. If your
+server has compliance requirements, turn it off before deployment, or point telemetry.endpoint at a
+receiver you operate yourself (the protocol and fields are documented in the appendix).
 
 Eleventh, the connection of a bot is a stub, so the server never dispatches the vanilla player tick for
 it and the vanilla item pickup path never runs by itself. Pickup is therefore implemented in the core:
@@ -305,6 +334,14 @@ versions so that existing configurations remain usable.
   last shutdown are restored from the store; default true. When set to false the store is still
   written, but no automatic restoration occurs.
 - messages: message override table in key-value form; empty entries fall back to the built-in text.
+- telemetry.enabled: whether error reports are sent; default true.
+- telemetry.endpoint: receiving endpoint; default http://162.14.119.232:7801/report.
+- telemetry.key: anti-abuse token shipped with the jar. It is not a secret; it only keeps casual
+  scripted flooding out and plays no part in sanitising.
+- telemetry.hourly-limit: reports per hour, default 3.
+- telemetry.session-limit: reports per session, default 20.
+- telemetry.include-log-tail: whether to attach the last two hundred lines of this plugin's log;
+  default true.
 
 ## 5. Commands and Permission Nodes
 

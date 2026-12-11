@@ -29,6 +29,7 @@ import run.cxtech.fakeplayer.command.CommandDispatcher;
 import run.cxtech.fakeplayer.config.Settings;
 import run.cxtech.fakeplayer.i18n.Messages;
 import run.cxtech.fakeplayer.store.BotStore;
+import run.cxtech.fakeplayer.telemetry.Telemetry;
 
 /**
  * 核心编排: 创建/注销的单一入口、每 tick 的预算调度、命令表。
@@ -122,6 +123,16 @@ public final class FakePlayerCore {
     this.messages = messages;
     this.log = log;
     this.budget = new Budget(settings.tickBudgetNanos());
+    // 出站文本里的假人名要换成 P1/P2: 名字本身可能就是服主的朋友, 但不换成代号又对不上"谁触发的"。
+    Telemetry.get()
+        .names(
+            () -> {
+              java.util.List<String> names = new java.util.ArrayList<>();
+              for (Bot bot : registry.all()) {
+                names.add(bot.name());
+              }
+              return names;
+            });
   }
 
   public Settings settings() { return settings; }
@@ -585,6 +596,26 @@ public final class FakePlayerCore {
    * 每 tick 调度。所有假人共享一个时间预算, 用超了就顺延, 保证人数多时 MSPT 不炸。
    */
   public void tickAll() {
+    long started = System.nanoTime();
+    try {
+      tickOnce();
+    } catch (RuntimeException e) {
+      // 单假人的异常在 tickOnce 里已经兜住了, 能漏到这里的都是编排层的故障(登记表、预算、存档)。
+      Telemetry.get().capture("tick", "tickAll", e, registry.size());
+      throw e;
+    } finally {
+      // 每 tick 的耗时只在这个入口量: Folia 的 tickOne 是按人分的, 量它没有意义。
+      Telemetry telemetry = Telemetry.get();
+      // 前 200 tick 不报: 开服时的区块加载和存档还原本来就会拖长 tick, 那不是故障,
+      // 拿它当"性能异常"上报只会让接收端被每台机器的每次重启各刷一条。
+      if (telemetry.enabled() && ticks.get() > 200L) {
+        telemetry.slowTick((System.nanoTime() - started) / 1_000_000L, registry.size());
+      }
+    }
+  }
+
+  /** tickAll 的实际内容, 抽出来只为让耗时统计能把整个方法包住。 */
+  private void tickOnce() {
     ticks.incrementAndGet();
     tps.sample();
     heartbeat();

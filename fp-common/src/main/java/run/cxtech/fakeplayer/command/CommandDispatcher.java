@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import run.cxtech.fakeplayer.api.Actor;
 import run.cxtech.fakeplayer.i18n.Messages;
+import run.cxtech.fakeplayer.telemetry.Telemetry;
 
 /**
  * 自研命令分发器。
@@ -96,7 +97,14 @@ public final class CommandDispatcher {
       usageSink.run();
       return true;
     }
-    spec.handler().run(actor, args);
+    try {
+      spec.handler().run(actor, args);
+    } catch (RuntimeException e) {
+      // 命令抛异常时服务端只会把栈打到控制台, 服主不知道要不要报; 这里顺手记一条遥测。
+      // 异常照旧往上抛: 吞掉会掩掉真实故障, 也会让服务端的行为和我们文档写的不一致。
+      Telemetry.get().capture("command-" + spec.name(), spec.name(), e);
+      throw e;
+    }
     return true;
   }
 }

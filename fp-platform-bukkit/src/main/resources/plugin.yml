@@ -119,5 +119,8 @@ permissions:
   # 第十六轮
   fakeplayer.command.menu:
     default: op
+  # 第二十二轮: 遥测
+  fakeplayer.command.telemetry:
+    default: op
   fakeplayer.command.config:
     default: op

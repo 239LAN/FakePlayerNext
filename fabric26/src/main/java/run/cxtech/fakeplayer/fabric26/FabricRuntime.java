@@ -46,12 +46,32 @@ public final class FabricRuntime {
       return;
     }
     try {
+      // 遥测先装: 初始化本身失败(比如变体缺方法)是外面唯一能看到的信息。
+      String dataFolder = new FabricHost(FabricMod.get(), LOG).dataFolder();
+      FabricTelemetry.install(
+          new File(dataFolder),
+          LOG,
+          net.fabricmc.loader.api.FabricLoader.getInstance()
+              .getModContainer("fakeplayernext")
+              .map(c -> c.getMetadata().getVersion().getFriendlyString())
+              .orElse("unknown"));
       Settings settings = Settings.defaults();
       messages = new Messages(settings.lang());
       scheduler = new FabricScheduler(server);
       FabricHost host = new FabricHost(FabricMod.get(), LOG);
       FabricBridge bridge = new FabricBridge(server, scheduler, LOG);
 
+      // 在线玩家名要打码(假人名由核心层自己登记)。
+      run.cxtech.fakeplayer.telemetry.Telemetry.get()
+          .names(
+              () -> {
+                java.util.List<String> names = new java.util.ArrayList<>();
+                for (net.minecraft.server.level.ServerPlayer player :
+                    server.getPlayerList().getPlayers()) {
+                  names.add(player.getGameProfile().name());
+                }
+                return names;
+              });
       core = new FakePlayerCore(settings, scheduler, bridge, messages, LOG);
       core.extras(new FabricExtras(server, core));
       core.store(new FileBotStore(new File(host.dataFolder(), "data"), LOG));
@@ -64,6 +84,7 @@ public final class FabricRuntime {
       LOG.info("FakePlayerNext 已挂到 Fabric 服务端 (26.3), 命令 /bot");
     } catch (Throwable broken) {
       LOG.log(java.util.logging.Level.SEVERE, "FakePlayerNext 初始化失败, 不会启用", broken);
+      run.cxtech.fakeplayer.telemetry.Telemetry.get().capture("fabric-start", null, broken);
       core = null;
     }
   }
@@ -80,6 +101,8 @@ public final class FabricRuntime {
   public static void stop() {
     FakePlayerCore current = core;
     core = null;
+    // 关服收尾: 删心跳(否则下次开局会被当成崩溃), 并把重复指纹的汇总发掉。
+    run.cxtech.fakeplayer.telemetry.Telemetry.get().shutdown();
     if (current != null) {
       try {
         current.shutdown();

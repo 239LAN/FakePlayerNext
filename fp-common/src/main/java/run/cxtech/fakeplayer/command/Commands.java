@@ -29,6 +29,7 @@ import run.cxtech.fakeplayer.bot.WorldKey;
 import run.cxtech.fakeplayer.core.FakePlayerCore;
 import run.cxtech.fakeplayer.core.PathFinder;
 import run.cxtech.fakeplayer.i18n.Messages;
+import run.cxtech.fakeplayer.telemetry.Telemetry;
 import run.cxtech.fakeplayer.i18n.Messages;
 
 /**
@@ -1581,6 +1582,65 @@ public final class Commands {
               }
               core.pref(player, key, value);
               say(core, actor, "config.ok", player, key, value);
+            }));
+
+    // 遥测: 默认开启, 所以控制台那行警告里提到的「配置项」之外, 还必须有一条命令能在运行期关掉,
+    // 否则服主得改文件重启才敢用。
+    d.register(
+        new CommandSpec(
+            "telemetry",
+            "fakeplayer.command.telemetry",
+            0,
+            1,
+            "fp telemetry [status|on|off|preview|send|test]",
+            (actor, args) -> {
+              Telemetry t = Telemetry.get();
+              String action = args.length > 0 ? args[0].toLowerCase(Locale.ROOT) : "status";
+              if ("on".equals(action) || "off".equals(action)) {
+                if ("off".equals(action)) {
+                  t.enabled(false);
+                  actor.send("§7遥测已在本次运行中关闭, 重启后会回到配置文件的设置");
+                  return;
+                }
+                if (!t.config().enabled()) {
+                  actor.send("§e配置文件里 telemetry.enabled 为 false, 需要改配置后重启才能开启");
+                  return;
+                }
+                t.enabled(true);
+                actor.send("§7遥测已开启");
+                return;
+              }
+              if ("preview".equals(action)) {
+                actor.send("§7下面这条就是上报内容(预演, 不会发送):");
+                actor.send(t.preview());
+                return;
+              }
+              if ("send".equals(action)) {
+                boolean ok = t.manual("服主手工上报");
+                actor.send(ok ? "§7已提交一条手工报告" : "§e没有发出去: 遥测已关闭, 或这一小时内已达上限");
+                return;
+              }
+              if ("test".equals(action)) {
+                boolean ok = t.selfTest();
+                actor.send(ok ? "§7已提交自检报告, 可在接收端确认是否收到" : "§e没有发出去: 遥测已关闭, 或触发限流");
+                return;
+              }
+              // 一行说完: Bukkit 的 sendMessage 会自动换行, Fabric 的 sendSuccess 不会,
+              // 分成两条在两个平台上会长得不一样。
+              actor.send(
+                  "§7遥测: "
+                      + (t.enabled() ? "已开启" : "已关闭")
+                      + " | 接收端 "
+                      + t.config().endpoint()
+                      + " | 已发 "
+                      + t.sentCount()
+                      + " 条, 去重/限流 "
+                      + t.suppressedCount()
+                      + " 条, 脱敏自检拦下 "
+                      + t.rejectedCount()
+                      + " 条, 缓冲日志 "
+                      + t.bufferedLines()
+                      + " 行");
             }));
 
     // 子命令别名: create / add 等价 spawn, delete / del / remove 等价 kick。

@@ -8,6 +8,7 @@ package run.cxtech.fakeplayer.bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 import run.cxtech.fakeplayer.api.PluginWire;
+import run.cxtech.fakeplayer.telemetry.Telemetry;
 
 /**
  * 合并包入口: 一个 jar 同时支持 Paper / Spigot / Folia。
@@ -24,8 +25,30 @@ public final class FakePlayerBukkitPlugin extends JavaPlugin {
   /** 命中的接线层。装配失败时为 null, 命令回调据此回绝。 */
   private PluginWire wire;
 
+  /** 遥测。第一个被创建的东西: 后面每一步失败都要能上报。 */
+  private TelemetryHook telemetry;
+
   @Override
   public void onEnable() {
+    telemetry = new TelemetryHook(this);
+    telemetry.install();
+    try {
+      boot();
+    } catch (Throwable t) {
+      // 启动期的异常最值得上报: 服主往往只看到一句 "插件加载失败"。
+      telemetry.capture("enable", t);
+      getLogger()
+          .severe(
+              "FakePlayer 启用失败: "
+                  + t.getClass().getName()
+                  + (t.getMessage() == null ? "" : ": " + t.getMessage()));
+      if (getServer().getPluginManager().isPluginEnabled(this)) {
+        getServer().getPluginManager().disablePlugin(this);
+      }
+    }
+  }
+
+  private void boot() {
     String platform = Platform.detect();
     String wireClass = Platform.wireClass(platform);
     getLogger()
@@ -48,6 +71,7 @@ public final class FakePlayerBukkitPlugin extends JavaPlugin {
         return;
       }
       wire = (PluginWire) instance;
+      telemetry.variant(wireClass.substring(wireClass.lastIndexOf('.') + 1));
     } catch (Throwable t) {
       // 走到这里通常是「平台判对了但接线层装配失败」, 比如依赖的类被服务端改名。
       // 把根因打出来, 而不是让服主对着一堆堆栈猜。
@@ -64,8 +88,16 @@ public final class FakePlayerBukkitPlugin extends JavaPlugin {
 
   @Override
   public void onDisable() {
-    if (wire != null) {
-      wire.disable();
+    try {
+      if (wire != null) {
+        wire.disable();
+      }
+    } catch (Throwable t) {
+      telemetry.capture("disable", t);
+      throw t;
+    } finally {
+      // 关服时必须收尾: 删掉心跳文件(否则下次启动会被判成崩溃), 并把重复指纹的汇总发出去。
+      Telemetry.get().shutdown();
     }
   }
 
