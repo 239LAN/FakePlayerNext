@@ -1,0 +1,123 @@
+name: FakePlayerNext
+version: '${version}'
+main: run.cxtech.fakeplayer.bukkit.FakePlayerBukkitPlugin
+api-version: '1.18'
+# 合并包: 一个 jar 同时装 Paper / Spigot / Folia 三套接线, 启动时按运行期平台择一 (见 run.cxtech.fakeplayer.bukkit.Platform)。
+# Folia 靠 folia-supported: true 才被允许加载; Paper 与 Spigot 忽略这个键。
+# 1.18.2~1.21.1 三档是 reobf 过的 Spigot 映射字节码, 显式声明命名空间让 Paper 1.20.5+ 的
+# PluginRemapper 跳过整个 jar: 否则它会把 jar 里 26.x 变体(Java 25 字节码)一起送去 remap, 直接整包失败。
+paperweight-mappings-namespace: spigot
+authors: [239LAN_]
+description: 高性能假人插件
+website: https://cxmc.net
+folia-supported: true
+commands:
+  fakeplayer:
+    description: 假人管理
+    aliases: [fp, bot]
+    usage: /bot help
+permissions:
+  fakeplayer.command.spawn:
+    default: op
+    children:
+      fakeplayer.command.create: true
+  fakeplayer.command.kick:
+    default: op
+  fakeplayer.command.kill:
+    default: op
+  fakeplayer.command.kickall:
+    default: op
+  fakeplayer.command.killall:
+    default: op
+  fakeplayer.command.list:
+    default: true
+  fakeplayer.command.status:
+    default: true
+  fakeplayer.command.distance:
+    default: true
+  fakeplayer.command.rename:
+    default: op
+  fakeplayer.command.attack:
+    default: op
+  fakeplayer.command.mine:
+    default: op
+  fakeplayer.command.use:
+    default: op
+  fakeplayer.command.look:
+    default: op
+  fakeplayer.command.stop:
+    default: op
+  fakeplayer.command.tp:
+    default: op
+  fakeplayer.command.tphere:
+    default: op
+  fakeplayer.command.respawn:
+    default: op
+  fakeplayer.command.sneak:
+    default: op
+  fakeplayer.command.sprint:
+    default: op
+  fakeplayer.command.jump:
+    default: op
+  fakeplayer.command.say:
+    default: op
+  fakeplayer.command.cmd:
+    default: op
+  fakeplayer.command.reload:
+    default: op
+  fakeplayer.command.version:
+    default: true
+  # 第十一轮补登记: 这些命令此前只有分发器里的权限字符串, 没在 plugin.yml 里声明
+  fakeplayer.command.invsee:
+    default: op
+  fakeplayer.command.enderchest:
+    default: op
+  fakeplayer.command.drop:
+    default: op
+  fakeplayer.command.dropstack:
+    default: op
+  fakeplayer.command.dropinv:
+    default: op
+  fakeplayer.command.swap:
+    default: op
+  fakeplayer.command.hold:
+    default: op
+  fakeplayer.command.turn:
+    default: op
+  fakeplayer.command.sleep:
+    default: op
+  fakeplayer.command.wakeup:
+    default: op
+  fakeplayer.command.select:
+    default: op
+  # 第十二轮
+  fakeplayer.command.tick:
+    default: op
+  fakeplayer.command.autosleep:
+    default: op
+  fakeplayer.command.tps:
+    default: true
+  fakeplayer.command.lang:
+    default: op
+  # 第十三轮
+  fakeplayer.command.move:
+    default: op
+  fakeplayer.command.goto:
+    default: op
+  fakeplayer.command.gotostop:
+    default: op
+  fakeplayer.command.ride:
+    default: op
+  # 第十四轮
+  fakeplayer.command.skin:
+    default: op
+  fakeplayer.command.setping:
+    default: op
+  # 第十五轮
+  fakeplayer.command.set:
+    default: op
+  # 第十六轮
+  fakeplayer.command.menu:
+    default: op
+  fakeplayer.command.config:
+    default: op

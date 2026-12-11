@@ -1,0 +1,27 @@
+# FakePlayer 版本变体清单 (合并包: Paper / Spigot / Folia 共用一个 jar)
+# 格式: [平台:]标识=实现类全名
+#   平台取 paper / spigot / folia, 省略则该条对任何平台都参与竞争 (单平台发行包就是这种写法)。
+# 顺序即优先级: 同一平台内从上到下第一个 accepts(服务端版本) 为 true 的胜出。
+# 未命中的变体类不会被链接, 因此同一 jar 内可以并存多个版本实现。
+#
+# 平台标签不是锦上添花, 是必需的: 变体只按版本号判断能不能用, 而 Spigot 1.21.1 与 Paper 1.21.1
+# 是同一代服务端 —— 不打标签的话 Spigot 会先命中纸端那份 (Mojang 映射字节码), 装配看着成功,
+# 第一次调用就 NoSuchMethodError。
+#
+# 排列方式刻意是「字节码版本从低到高」: 服务端 JVM 只能加载不高于自己的 class 版本,
+# 反过来排的话, 老服务端会先撞上高版本变体的 UnsupportedClassVersionError。
+#
+# 支持范围: Paper 1.18.2 / 1.20.1 / 1.21.1 / 1.21.11 / 26.x; Spigot 1.21.1 / 1.21.11 / 26.x;
+#           Folia 26.x。区间内的中间版本未逐版本实测。
+paper:paper-1.18.2=run.cxtech.fakeplayer.nms.mc1182.Mc1182Variant
+paper:paper-1.20.1=run.cxtech.fakeplayer.nms.mc1201.Mc1201Variant
+paper:paper-1.21.1=run.cxtech.fakeplayer.nms.mc1211.Mc1211Variant
+paper:paper-1.21.11=run.cxtech.fakeplayer.nms.mc12111.Mc12111Variant
+paper:paper-26.x=fakeplayer/embedded/mc263.jar#run.cxtech.fakeplayer.mojmap.MojmapVariant
+spigot:spigot-1.21.1=run.cxtech.fakeplayer.spigotnms.mc1211.Spigot1211Variant
+spigot:spigot-1.21.11=run.cxtech.fakeplayer.spigotnms.mc12111.Spigot12111Variant
+spigot:spigot-26.x=fakeplayer/embedded/mc263-spigot.jar#run.cxtech.fakeplayer.spigotnms.SpigotVariant
+folia:folia-26.x=fakeplayer/embedded/mc263.jar#run.cxtech.fakeplayer.mojmap.MojmapVariant
+
+# 26.x 两档写成 「内嵌jar路径#类名」: 它们是 Java 25 字节码, 摊在 jar 根上会让 Paper
+# 1.20.5~1.21.x 的 PluginRemapper 整包失败, 只能藏进内嵌 jar 延迟加载。

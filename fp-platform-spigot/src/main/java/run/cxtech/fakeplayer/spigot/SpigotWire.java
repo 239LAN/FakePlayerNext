@@ -22,6 +22,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import run.cxtech.fakeplayer.api.Actor;
 import run.cxtech.fakeplayer.api.BotBridge;
+import run.cxtech.fakeplayer.api.PluginWire;
 import run.cxtech.fakeplayer.api.Scheduler;
 import run.cxtech.fakeplayer.bot.Bot;
 import run.cxtech.fakeplayer.command.CommandSpec;
@@ -34,61 +35,67 @@ import run.cxtech.fakeplayer.core.VariantLoader;
 import run.cxtech.fakeplayer.i18n.Messages;
 
 /**
- * Spigot 入口。
+ * Spigot 接线层。
  *
  * <p>只做接线: 读配置、造调度器与桥、注册命令、每 tick 驱动核心。业务逻辑一律在 fp-common，
  * 这样 Spigot/Paper/Folia 三个包的行为天然一致，改动不用三处同步。
  */
-public final class FakePlayerSpigotPlugin extends JavaPlugin implements TabCompleter {
+public final class SpigotWire implements PluginWire {
+
+  private final JavaPlugin plugin;
+
+  public SpigotWire(Object plugin) {
+    this.plugin = (JavaPlugin) plugin;
+  }
 
   private FakePlayerCore core;
   private Messages messages;
 
   @Override
-  public void onEnable() {
-    saveDefaultConfig();
-    Settings settings = SpigotConfig.settings(getConfig());
-    messages = new Messages(settings.lang()).override(SpigotConfig.messages(getConfig()));
+  public void enable(Object pluginRef) {
+    plugin.saveDefaultConfig();
+    Settings settings = SpigotConfig.settings(plugin.getConfig());
+    messages = new Messages(settings.lang()).override(SpigotConfig.messages(plugin.getConfig()));
 
     // 版本变体选择: Spigot 三档 (1.21.1 / 1.21.11 / 26.x) 各有自己的 NMS 实现,
     // 发行包里并存, 这里只加载命中的那一个。版本不在支持范围时明确拒绝, 不抛一堆 NoSuchMethodError。
     String mcVersion = ServerVersion.normalize(Bukkit.getBukkitVersion());
-    Scheduler scheduler = new SpigotScheduler(this);
+    Scheduler scheduler = new SpigotScheduler(plugin);
     StringBuilder report = new StringBuilder();
     BotBridge bridge;
     try {
-      bridge = VariantLoader.bridge(mcVersion, new SpigotHost(this), scheduler, report);
+      bridge = VariantLoader.bridge(mcVersion, "spigot", new SpigotHost(plugin), scheduler, report);
     } catch (RuntimeException e) {
-      getLogger().severe("本服务端版本不受支持, FakePlayer 不会加载: " + e.getMessage());
-      getLogger().severe("支持范围见插件发布页; 当前服务端 " + Bukkit.getVersion());
-      getServer().getPluginManager().disablePlugin(this);
+      plugin.getLogger().severe("本服务端版本不受支持, FakePlayer 不会加载: " + e.getMessage());
+      plugin.getLogger().severe("支持范围见插件发布页; 当前服务端 " + Bukkit.getVersion());
+      plugin.getServer().getPluginManager().disablePlugin(plugin);
       return;
     }
-    getLogger().info(report.toString());
+    plugin.getLogger().info(report.toString());
 
-    core = new FakePlayerCore(settings, scheduler, bridge, messages, getLogger());
-    SpigotExtras extras = new SpigotExtras(this, core);
+    core = new FakePlayerCore(settings, scheduler, bridge, messages, plugin.getLogger());
+    SpigotExtras extras = new SpigotExtras(plugin, core);
     core.extras(extras);
     // 落盘: 假人的属性(皮肤、延迟、set 的开关)与每玩家默认配置都存到 data/ 下,
     // 开服时按存档把上次在线的假人拉回来。关掉 restore-on-start 就只保留属性、不自动上线。
-    core.store(new FileBotStore(new File(getDataFolder(), "data"), getLogger()));
-    if (getConfig().getBoolean("restore-on-start", true) && core.storedCount() > 0) {
+    core.store(new FileBotStore(new File(plugin.getDataFolder(), "data"), plugin.getLogger()));
+    if (plugin.getConfig().getBoolean("restore-on-start", true) && core.storedCount() > 0) {
       core.scheduleRestore(100L);
     }
 
     Commands.install(core);
 
     // 每假人设置菜单(箱子界面)与拾取拦截: 三个 Bukkit 系平台共用同一份界面层。
-    getServer().getPluginManager().registerEvents(extras.menuComponent(), this);
-    getServer().getPluginManager().registerEvents(
-        new run.cxtech.fakeplayer.ui.PickupGuard(core), this);
+    plugin.getServer().getPluginManager().registerEvents(extras.menuComponent(), plugin);
+    plugin.getServer().getPluginManager().registerEvents(
+        new run.cxtech.fakeplayer.ui.PickupGuard(core), plugin);
 
-    PluginCommand command = getCommand("fakeplayer");
+    PluginCommand command = plugin.getCommand("fakeplayer");
     if (command != null) {
-      command.setExecutor(this);
-      command.setTabCompleter(this);
+      command.setExecutor((cmdSender, cmd, cmdLabel, cmdArgs) -> command(cmdSender, cmd, cmdLabel, cmdArgs));
+      command.setTabCompleter((cmdSender, cmd, cmdAlias, cmdArgs) -> tab(cmdSender, cmd, cmdAlias, cmdArgs));
     } else {
-      getLogger().severe("plugin.yml 里缺少 fakeplayer 命令声明, 命令不可用");
+      plugin.getLogger().severe("plugin.yml 里缺少 fakeplayer 命令声明, 命令不可用");
     }
 
     // Spigot 只有主线程调度器; 频率固定 1 tick, 人数多时由核心层的全局预算顺延, 不会拉高 MSPT
@@ -104,7 +111,7 @@ public final class FakePlayerSpigotPlugin extends JavaPlugin implements TabCompl
    * <p>只做记账, 不去世界侧回收实体 —— 实体已经被服务端拿走了。
    */
   private void watchLifecycle() {
-    getServer()
+    plugin.getServer()
         .getPluginManager()
         .registerEvents(
             new Listener() {
@@ -126,19 +133,19 @@ public final class FakePlayerSpigotPlugin extends JavaPlugin implements TabCompl
                 }
               }
             },
-            this);
+            plugin);
   }
 
   @Override
-  public void onDisable() {
+  public void disable() {
     if (core != null) {
       core.shutdown();
     }
   }
 
   @Override
-  public boolean onCommand(
-      CommandSender sender, Command command, String label, String[] args) {
+  public boolean command(Object senderRef, Object commandRef, String label, String[] args) {
+    CommandSender sender = (CommandSender) senderRef;
     if (core == null) {
       sender.sendMessage("§c插件尚未初始化完成");
       return true;
@@ -179,8 +186,8 @@ public final class FakePlayerSpigotPlugin extends JavaPlugin implements TabCompl
   }
 
   @Override
-  public List<String> onTabComplete(
-      CommandSender sender, Command command, String alias, String[] args) {
+  public List<String> tab(Object senderRef, Object commandRef, String alias, String[] args) {
+    CommandSender sender = (CommandSender) senderRef;
     List<String> out = new ArrayList<>();
     if (core == null) {
       return out;

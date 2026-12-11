@@ -60,14 +60,17 @@ configuration reload, version query and server TPS query.
 
 ## 3. Supported Platforms and Versions
 
-One package corresponds to one platform. Packages are not interchangeable, and two packages must not
-be installed at the same time.
+Since 1.0.6 the three Bukkit-family platforms ship as a single plugin jar: it supports Paper, Spigot
+and Folia at once and picks the matching wiring at startup, so there is no longer one package per
+platform.
 
-- Paper: 1.18.2, 1.20.1, 1.21.1, 1.21.11 and 26.x (including 26.3). A single Paper package supports all
-  of these versions; no per-version replacement is required.
+- Paper: 1.18.2, 1.20.1, 1.21.1, 1.21.11 and 26.x (including 26.3).
 - Spigot: 1.21.1, 1.21.11 and 26.x.
-- Folia: 26.x, both the stable and the experimental builds.
-- Fabric: 1.21.1 and 26.3, each provided as a separate, self-contained mod jar.
+- Folia: 26.x, both the stable and the experimental builds (Lophine and other regionised forks included).
+- Fabric: 1.21.1 and 26.3, each provided as a separate, self-contained mod jar; mods cannot be folded
+  into the plugin jar, so they stay per-version.
+
+The merged jar only covers Bukkit-family servers; the Fabric mod only covers Fabric. Do not mix them.
 
 Intermediate versions within a supported range (for example 1.19.x, 1.20.4 and 1.21.3) have not been
 verified individually. Such versions generally work, but the startup log and actual test results should

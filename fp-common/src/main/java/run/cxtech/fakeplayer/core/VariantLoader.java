@@ -31,15 +31,30 @@ public final class VariantLoader {
 
   private VariantLoader() {}
 
-  /** 选择一个变体并造出桥接层。 */
+  /** 选择一个变体 (不限平台)。 */
   public static NmsVariant select(String mcVersion, StringBuilder report) {
+    return select(mcVersion, null, report);
+  }
+
+  /**
+   * 按平台选择变体。
+   *
+   * <p>{@code platform} 为 null 时不过滤 (老的单平台发行包就是这种情形); 清单条目带 {@code 平台:标识}
+   * 前缀时只在该平台上参与竞争。合并包必须靠这个前缀隔离 —— 否则 Spigot 1.21.1 会先命中纸端的
+   * 1.21.1 变体 (它的字节码是 Mojang 映射), 装配看着成功, 一调用就 NoSuchMethodError。
+   */
+  public static NmsVariant select(String mcVersion, String platform, StringBuilder report) {
     List<String[]> entries = readEntries();
     List<String> tried = new ArrayList<>();
     List<String> failures = new ArrayList<>();
 
     for (String[] entry : entries) {
-      String id = entry[0];
-      String className = entry[1];
+      String tag = entry[0];
+      String id = entry[1];
+      String className = entry[2];
+      if (platform != null && !"any".equals(tag) && !platform.equals(tag)) {
+        continue;
+      }
       tried.add(id);
       NmsVariant variant;
       try {
@@ -71,9 +86,15 @@ public final class VariantLoader {
     throw new IllegalStateException(sb.toString());
   }
 
-  /** 选择变体并直接造桥接层。 */
+  /** 选择变体并直接造桥接层 (不限平台)。 */
   public static BotBridge bridge(String mcVersion, Host host, Scheduler scheduler, StringBuilder report) {
-    NmsVariant variant = select(mcVersion, report);
+    return bridge(mcVersion, null, host, scheduler, report);
+  }
+
+  /** 按平台选择变体并造桥接层。 */
+  public static BotBridge bridge(
+      String mcVersion, String platform, Host host, Scheduler scheduler, StringBuilder report) {
+    NmsVariant variant = select(mcVersion, platform, report);
     BotBridge bridge = variant.newBridge(host, scheduler);
     if (bridge == null) {
       throw new IllegalStateException("变体 " + variant.id() + " 返回了空桥接层");
@@ -176,7 +197,14 @@ public final class VariantLoader {
         if (eq <= 0 || eq == s.length() - 1) {
           continue;
         }
-        out.add(new String[] {s.substring(0, eq).trim(), s.substring(eq + 1).trim()});
+        String key = s.substring(0, eq).trim();
+        String tag = "any";
+        int colon = key.indexOf(':');
+        if (colon > 0) {
+          tag = key.substring(0, colon).trim();
+          key = key.substring(colon + 1).trim();
+        }
+        out.add(new String[] {tag, key, s.substring(eq + 1).trim()});
       }
     } catch (IOException e) {
       throw new IllegalStateException("读取 " + RESOURCE + " 失败", e);

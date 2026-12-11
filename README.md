@@ -48,21 +48,24 @@ FakePlayerNext 是面向 Minecraft 服务端的一款假人插件。假人由服
 
 ## 三、支持的平台与版本
 
-一份插件包对应一个平台，各包互不通用，亦不得同时安装两份。
+Bukkit 系三个平台自 1.0.6 起合并为一份插件包：同一个 jar 同时支持 Paper、Spigot、Folia，
+启动时按运行期平台自动选择对应接线，插件包之间不再需要区分。
 
-- Paper：1.18.2、1.20.1、1.21.1、1.21.11、26.x（含 26.3）。一份 Paper 包同时支持上述全部版本，
-  无需按版本更换。
+- Paper：1.18.2、1.20.1、1.21.1、1.21.11、26.x（含 26.3）。
 - Spigot：1.21.1、1.21.11、26.x。
-- Folia：26.x 正式版与实验版。
-- Fabric：1.21.1 与 26.3 各一份独立模组，放进 mods 即可。
+- Folia：26.x 正式版与实验版（Lophine 等区域化派生同样适用）。
+- Fabric：1.21.1 与 26.3 各一份独立模组，放进 mods 即可；模组无法与插件合并，仍需按版本分开。
+
+一份 jar 只支持其中一类服务端：Bukkit 合并包用于 Paper / Spigot / Folia，Fabric 模组用于 Fabric，
+不得混装。
 
 版本区间内的中间版本（例如 1.19.x、1.20.4、1.21.3）未逐版本验证。此类版本通常可用，但请以实际
 启动日志与测试结果为准。
 
 ## 四、安装
 
-1. 将对应平台的 jar 放入服务端的 plugins 目录，仅放一份。
-2. 重启服务端。启动日志中应出现插件已启用的记录，以及命中的版本变体名称。
+1. 将 jar 放入服务端的 plugins 目录，仅放一份（Bukkit 合并包通用；Fabric 则放入 mods）。
+2. 重启服务端。启动日志中应出现插件已启用的记录、平台判定结果，以及命中的版本变体名称。
 3. 在游戏内输入 /bot help 查看命令列表。
 
 配置文件为 plugins/FakePlayerNext/config.yml，首次启动时自动生成。修改后执行 /bot reload 即可
@@ -173,8 +176,13 @@ Spigot、Folia 三个 Bukkit 系平台，另有独立的 Fabric 模组；每个�
   dev bundle 并用 javap 核对签名后编写，不共用同一份实现。
 - fp-nms-spigot：Spigot 26.x 适配层，对照 spigot 服务端 jar 类型化编译。Spigot 1.21.1 与 1.21.11
   另有独立模块，因其服务端使用 Spigot 映射且类名带版本后缀。
-- fp-platform-paper / folia / spigot：平台入口与 Bukkit 侧适配，包括插件主类、命令注册、调度器、
-  执行者抽象与 BotExtras 的平台实现。
+- fp-platform-paper / folia / spigot：三套平台接线，包括调度器、执行者抽象、BotExtras 与命令台账的
+  平台实现。自 1.0.6 起它们不再各自持有插件主类，而是各提供一个实现 PluginWire 的接线类
+  （PaperWire / SpigotWire / FoliaWire），由合并包在运行期择一装配。
+- fp-platform-bukkit：合并包。唯一入口 FakePlayerBukkitPlugin 只做三件事——判定运行期平台、
+  反射装配对应接线、转发 Bukkit 的生命周期回调；打包时把三套接线、公共层、界面层与全部 NMS 变体
+  拼进同一个 jar。平台判定与接线类名都是字符串，任何一处静态引用都会让别的平台在解析阶段就
+  NoClassDefFoundError。
 - fabric：Fabric 1.21.1 平台，独立一套 Loom 构建与 Mojang 映射，入口是 FabricMod，命令注册、调度与
   BotExtras 实现都在这一层，产物为自包含的模组 jar。
 - fabric26：Fabric 26.3 平台。26.x 起官方 jar 不再混淆，没有 mojang mappings 也没有 yarn，
@@ -189,14 +197,17 @@ net.minecraft 或 net.fabricmc 的符号，构建立即失败。该门禁已完�
 
 单个 jar 内并存多个版本实现，由 variants.txt 清单在启动期择一：
 
-- 清单位于 jar 内 /fakeplayer/variants.txt，每行形如「标识=实现类全名」，顺序即优先级。
+- 清单位于 jar 内 /fakeplayer/variants.txt，每行形如「[平台:]标识=实现类全名」，顺序即优先级。
+  平台取 paper / spigot / folia，省略则该条对任何平台都参与竞争（单平台发行包即此写法）。合并包必须
+  打标签：变体只按版本号判断能否使用，而 Spigot 1.21.1 与 Paper 1.21.1 是同一代服务端，不打标签时
+  Spigot 会先命中纸端那份 Mojang 映射实现，装配成功、第一次调用就 NoSuchMethodError。
 - 启动时读取服务端版本，依次 Class.forName 并调用各变体的 accepts(版本)；首个返回真者胜出。
 - 未命中的变体类不会被链接，因此同包混装安全；装配期仅做一次类加载，热路径无反射。
 - 清单顺序按字节码版本从低到高排列，以避免低版本服务端先加载新变体并抛出无意义的
   UnsupportedClassVersionError。
 - 26.x 变体为 Java 25 字节码，若平铺于 jar 根目录，会使 Paper 1.20.5 至 1.21.x 的 PluginRemapper
-  整包失败，故打包为内嵌 jar（fakeplayer/embedded/mc263.jar），清单写作「内嵌jar#类名」，由
-  专用最小类加载器按需 defineClass。
+  整包失败，故打包为内嵌 jar，清单写作「内嵌jar#类名」，由专用最小类加载器按需 defineClass。
+  合并包里纸端与 Spigot 端各有一份：fakeplayer/embedded/mc263.jar 与 mc263-spigot.jar。
 - 版本不受支持时记录一条 severe 级日志，说明当前版本与支持范围，随后优雅禁用，不抛出连锁的
   NoSuchMethodError。
 
@@ -396,6 +407,36 @@ per-player 模拟距离」, 不再谎称是 Spigot 的限制。本轮另对 Pape
 列表归零。日志里只剩与本插件无关的噪声：1.21.x 上 flat 世界缺 generator-settings 的
 "No key layers in MapLike[{}]"，以及 1.18.2 上一行 per-player 模拟距离的已知不可用（见上段）。Folia
 26.3-6 本轮未重跑。
+
+第二十一轮把三个 Bukkit 包合并成一个。三套接线从各自的插件主类里抽出来（PaperWire / SpigotWire /
+FoliaWire，统一实现 fp-common 里的 PluginWire，接口参数一律用 Object 以守住公共层的平台符号门禁），
+入口只剩一个 FakePlayerBukkitPlugin：先判定运行期平台，再按类名字符串反射装配对应接线。平台判定踩了
+一个坑：最初拿 io.papermc.paper.threadedregions.scheduler.RegionScheduler 当 Folia 的判据，而 Paper
+1.21.x 自带这个类（给要兼容 Folia 的插件编译用），结果 Paper 1.21.1 被判成 Folia、加载了错误接线，
+插件报「没有适配 1.21.1 的变体」直接禁用；现在改成版本串优先、类探测只做兜底，Lophine 这类分支单列。
+变体清单相应加了平台前缀（paper: / spigot: / folia:），因为变体只按版本号判断，不打标签时 Spigot
+1.21.1 会先命中纸端那份 Mojang 映射实现。26.x 两档（纸端与 Spigot 端）都改成内嵌 jar：合并包里
+摊平任何一份 Java 25 字节码都会让 Paper 1.20.5~1.21.x 的 PluginRemapper 整包失败。合并后的 jar 约
+300 KB，摊平部分是 class 52/61/65，class 69 只出现在两个内嵌 jar 里。
+
+九档实测（Paper 1.18.2-388 / 1.20.1-196 / 1.21.1-133 / 1.21.11-132、Spigot 1.21.1 / 1.21.11 / 26.3、
+Folia 26.3-30、Lophine 26.3-1024）逐档跑建人、列表、status、look、sneak、菜单、拾取开关、无限饱食、
+自动补货、自动钓鱼（45 秒）、模拟距离、换皮肤与恢复默认、kick。九档的平台判定与变体选择全部正确
+（paper-1.18.2 / paper-1.20.1 / paper-1.21.1 / paper-1.21.11 / paper-26.x、spigot-1.21.1 /
+spigot-1.21.11 / spigot-26.x、folia-26.x），异常日志除 1.18.2 上两条已知的 per-player 模拟距离 WARN
+外均为 0 行；Lophine 与 Folia 都走内嵌 jar 取 26.x 变体，这条路径本轮是第一次在区域化服务端上跑通。
+攻击在 1.18.2、1.21.1、Spigot 26.3 上断言通过；1.21.11 的自动脚本起初报「找不到目标实体」，查明是
+这一代 SNBT 对 CustomName 的写法与前代不同（要写 CustomName:Tgt 才得到名字 Tgt，写成 CustomName:'"Tgt"'
+得到的是带引号的名字），改用手工命令复核后攻击正常。
+
+挖掘这一项本轮没有凑齐：1.18.2 与 1.21.1 上目标方块确实由 stone 变成 air；1.21.11 的 Paper 与 Spigot
+两档都挖不动，改用 1.0.5 的 Spigot 单包复现出同样结果，说明与本次合并无关，是这一档既有的问题，原因
+尚未查清；1.20.1 上本轮一次成功、一次失败，调整过手持栏位与等待时长仍不稳定，一并列为待查。26.x 三档
+（Spigot 26.3、Folia、Lophine）没能拿到可靠断言：这几代 /data 与 /execute if block 的语法与前代不同，
+测试脚本里的校验命令被服务端直接拒绝，需要另写一版断言再补。
+
+Fabric 26.3 模组本轮只随版本号重打包，代码未改；在 26.3 服上做了冒烟（version、create、status、
+kick、list，以及开服按存档还原），通过。
 
 ### Fabric 平台
 

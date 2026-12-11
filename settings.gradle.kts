@@ -24,10 +24,12 @@ include("fp-nms-spigot")   // Spigot 26.x
 // Bukkit 系共用的界面层(设置菜单 / 拾取拦截)
 include("fp-bukkit-ui")
 
-// 平台层
+// 平台层: 三套接线, 一个合并包
 include("fp-platform-paper")
 include("fp-platform-folia")
 include("fp-platform-spigot")
+// 合并包: 同一个 jar 支持 Paper / Spigot / Folia, 启动时按运行期平台挑一套接线
+include("fp-platform-bukkit")
 
 // Fabric 平台: 独立文件夹, 自己一套 loom 构建
 include("fabric")

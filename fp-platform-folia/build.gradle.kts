@@ -41,3 +41,12 @@ tasks.jar {
     }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
+
+// 合并包 (:fp-platform-bukkit) 只取本模块的 class 输出: plugin.yml / config.yml / variants.txt
+// 三个平台各不相同, 由合并模块统一提供一份, 所以这里另开一个不含资源的瘦 jar。
+// 原来的 jar 任务保持不变, 单平台发行包照样能单独出。
+val thinJar = tasks.register<Jar>("thinJar") {
+    archiveClassifier.set("thin")
+    from(sourceSets["main"].output.classesDirs)
+    includeEmptyDirs = false
+}

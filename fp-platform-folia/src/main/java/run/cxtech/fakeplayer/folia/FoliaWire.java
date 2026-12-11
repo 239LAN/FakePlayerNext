@@ -24,6 +24,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import run.cxtech.fakeplayer.api.Actor;
 import run.cxtech.fakeplayer.api.BotBridge;
+import run.cxtech.fakeplayer.api.PluginWire;
 import run.cxtech.fakeplayer.api.Scheduler;
 import run.cxtech.fakeplayer.bot.Bot;
 import run.cxtech.fakeplayer.bot.BotState;
@@ -38,7 +39,7 @@ import run.cxtech.fakeplayer.core.VariantLoader;
 import run.cxtech.fakeplayer.i18n.Messages;
 
 /**
- * Folia / Lophine 入口。
+ * Folia / Lophine 接线层。
  *
  * <p>与 Paper 版的差别只有两处, 但都是要命的:
  *
@@ -48,19 +49,25 @@ import run.cxtech.fakeplayer.i18n.Messages;
  *   <li>命令必须在能写目标世界的那条区域线程上执行 —— 就地创造假人、就地读写实体, 否则轻则数据错乱, 重则服务端直接把线程判违规。
  * </ol>
  */
-public final class FakePlayerFoliaPlugin extends JavaPlugin implements TabCompleter {
+public final class FoliaWire implements PluginWire {
+
+  private final JavaPlugin plugin;
+
+  public FoliaWire(Object plugin) {
+    this.plugin = (JavaPlugin) plugin;
+  }
 
   private FakePlayerCore core;
   private Messages messages;
   private FoliaScheduler scheduler;
 
   @Override
-  public void onEnable() {
-    saveDefaultConfig();
-    Settings settings = FoliaConfig.settings(getConfig());
-    messages = new Messages(settings.lang()).override(FoliaConfig.messages(getConfig()));
+  public void enable(Object pluginRef) {
+    plugin.saveDefaultConfig();
+    Settings settings = FoliaConfig.settings(plugin.getConfig());
+    messages = new Messages(settings.lang()).override(FoliaConfig.messages(plugin.getConfig()));
 
-    scheduler = new FoliaScheduler(this);
+    scheduler = new FoliaScheduler(plugin);
 
     // 版本变体选择: 与 Paper / Spigot 包走同一套机制。Folia 目前只支持 26.x,
     // 清单里只有一条; 以后要支持更老的 Folia, 加一个变体模块和一行清单即可, 平台层不用动。
@@ -69,45 +76,45 @@ public final class FakePlayerFoliaPlugin extends JavaPlugin implements TabComple
     StringBuilder report = new StringBuilder();
     BotBridge bridge;
     try {
-      bridge = VariantLoader.bridge(mcVersion, new FoliaHost(this), scheduler, report);
+      bridge = VariantLoader.bridge(mcVersion, "folia", new FoliaHost(plugin), scheduler, report);
     } catch (RuntimeException e) {
-      getLogger().severe("本服务端版本不受支持, FakePlayer 不会加载: " + e.getMessage());
-      getLogger().severe("支持范围见插件发布页; 当前服务端 " + Bukkit.getVersion());
-      getServer().getPluginManager().disablePlugin(this);
+      plugin.getLogger().severe("本服务端版本不受支持, FakePlayer 不会加载: " + e.getMessage());
+      plugin.getLogger().severe("支持范围见插件发布页; 当前服务端 " + Bukkit.getVersion());
+      plugin.getServer().getPluginManager().disablePlugin(plugin);
       return;
     }
-    getLogger().info(report.toString());
+    plugin.getLogger().info(report.toString());
 
-    core = new FakePlayerCore(settings, scheduler, bridge, messages, getLogger());
-    FoliaExtras extras = new FoliaExtras(this, core, scheduler);
+    core = new FakePlayerCore(settings, scheduler, bridge, messages, plugin.getLogger());
+    FoliaExtras extras = new FoliaExtras(plugin, core, scheduler);
     core.extras(extras);
     // 落盘: 假人的属性(皮肤、延迟、set 的开关)与每玩家默认配置都存到 data/ 下,
     // 开服时按存档把上次在线的假人拉回来。关掉 restore-on-start 就只保留属性、不自动上线。
-    core.store(new FileBotStore(new File(getDataFolder(), "data"), getLogger()));
-    if (getConfig().getBoolean("restore-on-start", true) && core.storedCount() > 0) {
+    core.store(new FileBotStore(new File(plugin.getDataFolder(), "data"), plugin.getLogger()));
+    if (plugin.getConfig().getBoolean("restore-on-start", true) && core.storedCount() > 0) {
       core.scheduleRestore(100L);
     }
 
     Commands.install(core);
 
     // 每假人设置菜单(箱子界面)与拾取拦截: 三个 Bukkit 系平台共用同一份界面层。
-    getServer().getPluginManager().registerEvents(extras.menuComponent(), this);
-    getServer().getPluginManager().registerEvents(
-        new run.cxtech.fakeplayer.ui.PickupGuard(core), this);
+    plugin.getServer().getPluginManager().registerEvents(extras.menuComponent(), plugin);
+    plugin.getServer().getPluginManager().registerEvents(
+        new run.cxtech.fakeplayer.ui.PickupGuard(core), plugin);
 
-    PluginCommand command = getCommand("fakeplayer");
+    PluginCommand command = plugin.getCommand("fakeplayer");
     if (command != null) {
-      command.setExecutor(this);
-      command.setTabCompleter(this);
+      command.setExecutor((cmdSender, cmd, cmdLabel, cmdArgs) -> command(cmdSender, cmd, cmdLabel, cmdArgs));
+      command.setTabCompleter((cmdSender, cmd, cmdAlias, cmdArgs) -> tab(cmdSender, cmd, cmdAlias, cmdArgs));
     } else {
-      getLogger().severe("plugin.yml 里缺少 fakeplayer 命令声明, 命令不可用");
+      plugin.getLogger().severe("plugin.yml 里缺少 fakeplayer 命令声明, 命令不可用");
     }
 
     // 每 tick 从 global region 扫一遍登记表, 把每个人的 tick 投到他自己的区域线程上去。
     // 投递本身只是一次任务入队, 50 个假人也就 50 次入队, 不构成开销。
     Bukkit.getGlobalRegionScheduler()
         .runAtFixedRate(
-            this,
+            plugin,
             task -> {
               // Folia 上没有「全局 tick 驱动所有假人」, TPS 采样与心跳(开服还原倒计时)
               // 都只能在这个全局任务里记一笔 —— tickAll 在 Folia 上根本不会被调用。
@@ -126,7 +133,7 @@ public final class FakePlayerFoliaPlugin extends JavaPlugin implements TabComple
 
     watchLifecycle();
 
-    getLogger()
+    plugin.getLogger()
         .info(
             "运行于区域化调度 ("
                 + Bukkit.getName()
@@ -143,7 +150,7 @@ public final class FakePlayerFoliaPlugin extends JavaPlugin implements TabComple
    * 所以这里直接改, 不用再往别处投递。只做记账, 不去世界侧回收实体。
    */
   private void watchLifecycle() {
-    getServer()
+    plugin.getServer()
         .getPluginManager()
         .registerEvents(
             new Listener() {
@@ -165,24 +172,24 @@ public final class FakePlayerFoliaPlugin extends JavaPlugin implements TabComple
                 }
               }
             },
-            this);
+            plugin);
   }
 
   @Override
-  public void onDisable() {
+  public void disable() {
     if (core != null) {
       core.shutdown();
     }
   }
 
   @Override
-  public boolean onCommand(
-      CommandSender sender, Command command, String label, String[] args) {
+  public boolean command(Object senderRef, Object commandRef, String label, String[] args) {
+    CommandSender sender = (CommandSender) senderRef;
     if (core == null) {
       sender.sendMessage("§c插件尚未初始化完成");
       return true;
     }
-    Actor actor = new FoliaActor(this, sender);
+    Actor actor = new FoliaActor(plugin, sender);
     if (args.length == 0) {
       help(actor, label);
       return true;
@@ -300,13 +307,13 @@ public final class FakePlayerFoliaPlugin extends JavaPlugin implements TabComple
   }
 
   @Override
-  public List<String> onTabComplete(
-      CommandSender sender, Command command, String alias, String[] args) {
+  public List<String> tab(Object senderRef, Object commandRef, String alias, String[] args) {
+    CommandSender sender = (CommandSender) senderRef;
     List<String> out = new ArrayList<>();
     if (core == null) {
       return out;
     }
-    Actor actor = new FoliaActor(this, sender);
+    Actor actor = new FoliaActor(plugin, sender);
     if (args.length <= 1) {
       String prefix = args.length == 1 ? args[0].toLowerCase(Locale.ROOT) : "";
       for (String name : core.commands().completions()) {

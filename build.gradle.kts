@@ -5,7 +5,7 @@ plugins {
 
 allprojects {
     group = "run.cxtech"
-    version = "alpha-1.0.5"
+    version = "alpha-1.0.6"
 }
 
 subprojects {
