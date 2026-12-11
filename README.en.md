@@ -67,7 +67,7 @@ be installed at the same time.
   of these versions; no per-version replacement is required.
 - Spigot: 1.21.1, 1.21.11 and 26.x.
 - Folia: 26.x, both the stable and the experimental builds.
-- Fabric: deferred; not provided in the current version.
+- Fabric: 1.21.1, provided as a separate, self-contained mod jar.
 
 Intermediate versions within a supported range (for example 1.19.x, 1.20.4 and 1.21.3) have not been
 verified individually. Such versions generally work, but the startup log and actual test results should
@@ -122,8 +122,8 @@ query.
 First, this is an alpha release; interfaces and command behaviour may still change. Servers of
 importance should be validated in a test environment first.
 
-Second, Fabric is not supported at present, and packages for Paper, Spigot and Folia are not
-interchangeable.
+Second, the Fabric build currently covers only five core paths (create, drive, attack, mine, despawn);
+packages for Paper, Spigot and Folia are not interchangeable with it.
 
 Third, on Folia the three commands for viewing the inventory, viewing the ender chest and dropping
 items return "not supported on this platform". The limitation arises because Folia's region threads do
@@ -200,8 +200,8 @@ independent engineering decisions throughout. This project contains no code from
 ## 1. Project Structure
 
 The project is a multi-module Gradle build organised into three tiers: the common layer, the version
-adaptation layer and the platform layer. Distribution packages cover Paper, Spigot and Folia (Fabric is
-deferred). Each package carries all bytecode it requires and depends at runtime only on the server
+adaptation layer and the platform layer. Distribution packages cover Paper, Spigot and Folia, plus a
+separate Fabric mod. Each package carries all bytecode it requires and depends at runtime only on the server
 itself.
 
 Modules and responsibilities:
@@ -495,5 +495,5 @@ store files, the console log and list/status polling.
 
 Other known technical debt: inventory reads on Folia are cross-region accesses and require a
 callback-based implementation; intermediate versions lack symbol self-checks and verification-status
-annotations; concurrency and long-running stress testing remain incomplete; the Fabric platform is not
-implemented.
+annotations; concurrency and long-running stress testing remain incomplete; the Fabric platform covers only the
+five core paths, with the chest GUI menu and the remaining commands not yet ported.

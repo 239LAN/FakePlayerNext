@@ -28,3 +28,6 @@ include("fp-bukkit-ui")
 include("fp-platform-paper")
 include("fp-platform-folia")
 include("fp-platform-spigot")
+
+// Fabric 平台: 独立文件夹, 自己一套 loom 构建
+include("fabric")

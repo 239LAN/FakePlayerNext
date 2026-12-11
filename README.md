@@ -1,6 +1,6 @@
 # FakePlayerNext
 
-作者：239LAN_　｜　版本：alpha-1.0.3　｜　许可：AGPL-3.0-only
+作者：239LAN_　｜　版本：alpha-1.0.4　｜　许可：AGPL-3.0-only
 
 ---
 
@@ -159,7 +159,8 @@ LICENSE 文件。
 ## 一、工程结构
 
 工程为 Gradle 多模块项目，按「公共层 — 版本适配层 — 平台层」三段划分。发行包对应 Paper、
-Spigot、Folia 三个平台（Fabric 暂缓），每个包自带所需全部字节码，运行期仅依赖服务端本身。
+Spigot、Folia 三个 Bukkit 系平台，另有独立的 Fabric 模组；每个包自带所需全部字节码，运行期仅依赖
+服务端本身。
 
 模块与职责如下：
 
@@ -173,6 +174,8 @@ Spigot、Folia 三个平台（Fabric 暂缓），每个包自带所需全部字�
   另有独立模块，因其服务端使用 Spigot 映射且类名带版本后缀。
 - fp-platform-paper / folia / spigot：平台入口与 Bukkit 侧适配，包括插件主类、命令注册、调度器、
   执行者抽象与 BotExtras 的平台实现。
+- fabric：Fabric 平台，独立一套 Loom 构建与 Mojang 映射，入口是 FabricMod，命令注册、调度与
+  BotExtras 实现都在这一层，产物为自包含的模组 jar。
 
 公共层设有构建期门禁任务 guard：一旦 fp-common 中出现 org.bukkit、io.papermc、dev.folia、
 net.minecraft 或 net.fabricmc 的符号，构建立即失败。该门禁已完成负向验证。
@@ -217,7 +220,7 @@ mc12111 覆盖 [1.21.11, 1.26)，mojmap 覆盖 26 及以上。区间内中间版
     gradle --no-daemon --console=plain :guard :fp-common:build
     gradle --no-daemon --console=plain :fp-platform-paper:build :fp-platform-spigot:build :fp-platform-folia:build
 
-产物位于各模块 build/libs 目录下，命名形如 FakePlayerNext-paper-alpha-1.0.3.jar。
+产物位于各模块 build/libs 目录下，命名形如 FakePlayerNext-paper-alpha-1.0.4.jar。
 
 ## 四、配置文件
 
@@ -376,8 +379,32 @@ PlayerChunkLoader 中的登记数据, 而该登记只发生在正常登入路径
 per-player 模拟距离」, 不再谎称是 Spigot 的限制。本轮另对 Paper 1.20.1 与 Spigot 1.21.1 做了精简回归
 (建人、列表、菜单、拾取开关、饱食、补货、模拟距离、皮肤、kick), 均通过且异常日志 0 行。
 
-仍未对上述功能批次完成回归的组合包括：Paper 1.21.1 与 1.21.11（本轮未改动其代码路径）以及
-Folia 26.3-6。
+本轮把回归范围扩到六档：Paper 1.18.2、1.20.1、1.21.1、1.21.11 与 Spigot 1.21.1、1.21.11 各跑一遍
+建人、列表、菜单、拾取开关、无限饱食、自动补货、自动钓鱼、模拟距离、换皮肤与恢复默认。六档结果一致：
+拾取关闭时脚下的钻石不进背包，打开后同一枚钻石与随后掉落的绿宝石都进包；自动补货把第 0 格耐久耗尽的镐
+换成新镐、坏镐退到第 9 格；自动钓鱼在 45 秒内钓到鳕鱼、鲑鱼或河豚；换皮肤与恢复默认均成功；kick 后
+列表归零。日志里只剩与本插件无关的噪声：1.21.x 上 flat 世界缺 generator-settings 的
+"No key layers in MapLike[{}]"，以及 1.18.2 上一行 per-player 模拟距离的已知不可用（见上段）。Folia
+26.3-6 本轮未重跑。
+
+### Fabric 平台
+
+新增 fabric/ 独立模块：Loom 构建、官方 Mojang 映射，目标 Minecraft 1.21.1、Java 21，产物
+FakePlayerNext-fabric-alpha-1.0.4.jar 把公共层一并打进 jar，直接放进 mods 即可，不依赖任何 Bukkit 兼容层。
+Fabric 上没有 Bukkit 那一层，因此命令改走 Brigadier（/bot 与 /fakeplayer，需 2 级权限），但命令解析、
+别名与文案仍复用公共层的 CommandDispatcher，两个平台只维护一份规则；生命周期由
+MinecraftServer#loadLevel 结束后的 Mixin 回调接线，每 tick 驱动一次；假人的连接是一个占位实现
+（FabricConnection），只提供发包所必需的 channel 与 listener。
+
+已打通并实测通过的五个基础链路（Fabric 1.21.1，异常日志 0 行，只剩 flat 世界配置噪声）：建人
+（create 后 joined the game、list 可见、status 可读）、驱动（tp、sneak、sprint、jump、turn，status
+回读的坐标与姿态与命令一致）、攻击（1 点血的僵尸一击后消失）、挖掘（目标方块被移除）、下线（kick 后
+list 归零、实体不再存在）。过程中曾出现「攻击与挖掘无效果」，查明不是代码问题：假人站在出生点保护
+范围（spawn-protection=16）内，方块破坏被服务端拒绝，而满血 20 点的僵尸也不是空手一拳能打死的；关上
+出生点保护、换成 1 点血的僵尸后即通过。
+
+尚未迁移到 Fabric 的部分：箱子式图形设置菜单（回落为文字菜单）、跨版本（目前只做 1.21.1）、其余命令
+在 Fabric 上的逐条回归，以及公共层里依赖 Bukkit 权限与事件的功能。
 
 另需说明：上述轮次均无真实客户端参与，因此「客户端确实渲染了新皮肤」「客户端所见延迟确为
 250 毫秒」「关闭碰撞后其他玩家确实可穿过假人」等结论，仅验证至服务端发出的数据包与服务端记录，
@@ -385,4 +412,4 @@ Folia 26.3-6。
 控制台日志与 list、status 轮询为准。
 
 其他已知技术债：Folia 上的背包读取为跨区域访问，需改为回调式实现；中间版本缺少符号自检与验证
-状态标注；并发与长时间存活压测尚不完整；Fabric 平台未实现。
+状态标注；并发与长时间存活压测尚不完整；Fabric 平台目前只完成上述五个基础链路，其余命令与图形菜单仍未迁移。

@@ -32,6 +32,7 @@ subprojects {
             "fp-nms-mc1182", "fp-nms-mc1201" -> 17
             "fp-nms-mc1211", "fp-nms-mc12111", "fp-nms-spigot1211", "fp-nms-spigot12111" -> 21
             "fp-nms-mojmap", "fp-nms-spigot" -> 25
+            "fabric" -> 21
             else -> 17
         }
 
