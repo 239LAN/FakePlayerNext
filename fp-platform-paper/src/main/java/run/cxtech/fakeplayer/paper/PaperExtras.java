@@ -41,6 +41,8 @@ import run.cxtech.fakeplayer.ui.SettingsMenu;
 final class PaperExtras implements BotExtras {
 
   private final Plugin plugin;
+  /** 模拟距离失败原因只提醒一次, 免得每点一次菜单刷一屏。 */
+  private volatile boolean simDistWarned;
   private final FakePlayerCore core;
   private final SettingsMenu settingsMenu;
 
@@ -715,6 +717,15 @@ final class PaperExtras implements BotExtras {
       return true;
     } catch (Throwable unsupported) {
       // Spigot 系没有 per-player 模拟距离, 老 Paper 也没有这个方法: 说实话, 不假装设上了。
+      // 但「没有这个方法」和「有方法却调用失败」是两回事, 后者要能看见原因, 否则只能是黑盒。
+      if (!simDistWarned) {
+        simDistWarned = true;
+        core.log()
+            .log(
+                java.util.logging.Level.WARNING,
+                "模拟距离设置失败: " + unsupported.getClass().getName() + ": " + unsupported.getMessage(),
+                unsupported);
+      }
       return false;
     }
   }

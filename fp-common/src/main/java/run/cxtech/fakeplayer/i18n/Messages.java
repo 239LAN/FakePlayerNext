@@ -275,7 +275,7 @@ public final class Messages {
     t.put("simdist.ok", "§7假人 §b{0} §7模拟距离设为 §b{1} §7区块");
     t.put("simdist.follow", "§7假人 §b{0} §7模拟距离恢复为跟随服务器");
     t.put("simdist.bad", "§c模拟距离必须是 2 到 32 之间的整数, 或 off");
-    t.put("simdist.failed", "§c该服务端不支持 per-player 模拟距离(Spigot 系没有这个概念)");
+    t.put("simdist.failed", "§c这个服务端没有可用的 per-player 模拟距离(Spigot 与 1.18.2 Paper 都不支持)");
     t.put("yes", "是");
     t.put("no", "否");
     t.put("reload.ok", "§7配置已重新加载");

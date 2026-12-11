@@ -389,7 +389,9 @@ public final class Spigot1211Bridge implements BotBridge {
    * 只动 textures 这一项是刻意的 —— 别把别的插件塞进来的属性一起抹了。
    */
   private boolean replaceTexture(ServerPlayer player, Property textures) {
-    GameProfile current = player.gameProfile;
+    // 读档案走公开方法: 这个字段在 Paper 的开发包里被放宽成公开, 到真正的 Spigot 运行期是私有的,
+    // 直接读字段会在第一换皮肤时抛 IllegalAccessError(编译期看不出来)。
+    GameProfile current = player.getGameProfile();
     if (current == null) {
       return false;
     }

@@ -462,9 +462,29 @@ back 6), consistent with its asynchronous region threads. Vanilla commands such 
 from the console fail on Folia because the entity does not belong to the current region, so those
 checks were performed through dropped items and plugin commands instead.
 
-The following combinations have not yet been regression-tested against those feature batches: Paper
-1.18.2, 1.20.1 and 1.21.x; Spigot 1.21.x; and Folia 26.3-6. These regressions should be completed before
-release.
+Round 18 back-ported the features added since round 3 to the legacy variants and closed two gaps that
+only surfaced there. First, the 1.18.2 bot used to be creatable yet never entered the player list: on
+that Paper generation placeNewPlayer defers the actual join into
+ServerGamePacketListenerImpl#playerJoinReady, a Runnable that is only consumed by the connection tick,
+and a bot with no real network card never gets ticked, so it stayed in pendingPlayers forever. The
+bridge now consumes that callback on the bot's behalf once per tick without driving the rest of the
+connection (keep-alive, timeouts), so the bot both joins the list and is never timed out. On Paper
+1.18.2 invsee, status, the settings menu, pickup, infinite food, restocking, automatic fishing (a cod
+within 45 seconds) and skin changes all passed with zero exception lines. Second, changing a skin on
+Spigot threw IllegalAccessError: the code compiles against the Paper dev bundle, where the profile
+field is widened to public, while on a real Spigot runtime it is private and the two sides live in
+different class loaders. Reads now go through the public getGameProfile(); the whole-profile swap that
+1.21.11 requires (its property map is immutable) now looks the field up by type via reflection and
+calls setAccessible. Skin set and reset both succeeded on Spigot 1.21.1 and 1.21.11 with zero exception
+lines. Per-player simulation distance remains unavailable on 1.18.2: CraftPlayer#setSimulationDistance
+there depends on PlayerChunkLoader registration data that only the normal login path produces, so the
+call throws "Player is not attached to world"; the reason is now logged and the message no longer
+blames Spigot for what is a 1.18.2 Paper limitation. A shortened regression (create, list, menu, pickup
+toggle, food, restock, simulation distance, skin, kick) was also run on Paper 1.20.1 and Spigot 1.21.1;
+both passed with zero exception lines.
+
+Still without a regression run against those feature batches: Paper 1.21.1 and 1.21.11 (whose code
+paths were untouched this round) and Folia 26.3-6.
 
 It should further be noted that no real client participated in any of these rounds. Conclusions such as
 "the client renders the new skin", "the latency observed by the client is indeed 250 ms" and "other

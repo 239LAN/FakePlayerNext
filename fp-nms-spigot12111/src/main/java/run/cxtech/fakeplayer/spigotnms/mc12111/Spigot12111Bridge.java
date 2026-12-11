@@ -8,6 +8,7 @@ package run.cxtech.fakeplayer.spigotnms.mc12111;
 import com.mojang.authlib.GameProfile;
 import java.util.Map;
 import java.util.UUID;
+import java.lang.reflect.Field;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -58,6 +59,8 @@ public final class Spigot12111Bridge implements BotBridge {
   private final MinecraftServer server;
   private final Scheduler scheduler;
   private final Logger log;
+  /** 玩家档案字段, 只在第一次换皮肤时按类型找一次。 */
+  private static volatile Field profileField;
   private final Map<UUID, ServerPlayer> online = new ConcurrentHashMap<>();
 
   public Spigot12111Bridge(Scheduler scheduler, Logger log) {
@@ -388,7 +391,8 @@ public final class Spigot12111Bridge implements BotBridge {
    * 保留其余属性是刻意的 —— 别把别的插件塞进来的东西一起抹了。
    */
   private boolean replaceTexture(ServerPlayer player, Property textures) {
-    GameProfile current = player.gameProfile;
+    // 读走公开方法; 写只能反射, 理由见 writeProfile。
+    GameProfile current = player.getGameProfile();
     if (current == null) {
       return false;
     }
@@ -397,8 +401,41 @@ public final class Spigot12111Bridge implements BotBridge {
     if (textures != null) {
       bag.put("textures", textures);
     }
-    player.gameProfile = new GameProfile(current.id(), current.name(), new PropertyMap(bag));
-    return true;
+    return writeProfile(player, new GameProfile(current.id(), current.name(), new PropertyMap(bag)));
+  }
+
+  /**
+   * 把新档案塞回玩家。
+   *
+   * <p>编译期用的是 Paper 的开发包, 那里的档案字段被放宽成 public, 直接赋值能编过; 但到真正的 Spigot
+   * 运行期这个字段是私有的, 且双方在不同的类加载器里, 一赋值就 IllegalAccessError。因此按类型在类层次里
+   * 找到唯一那个 GameProfile 字段, setAccessible 之后再写。
+   */
+  private boolean writeProfile(ServerPlayer player, GameProfile profile) {
+    Field field = profileField;
+    if (field == null) {
+      for (Class<?> c = player.getClass(); c != null && field == null; c = c.getSuperclass()) {
+        for (Field candidate : c.getDeclaredFields()) {
+          if (candidate.getType() == GameProfile.class) {
+            field = candidate;
+            break;
+          }
+        }
+      }
+      if (field == null) {
+        log.warning("换皮肤失败: 在 " + player.getClass().getName() + " 上找不到档案字段");
+        return false;
+      }
+      field.setAccessible(true);
+      profileField = field;
+    }
+    try {
+      field.set(player, profile);
+      return true;
+    } catch (ReflectiveOperationException | RuntimeException e) {
+      log.log(Level.WARNING, "换皮肤失败: 写档案字段出错", e);
+      return false;
+    }
   }
 
   @Override

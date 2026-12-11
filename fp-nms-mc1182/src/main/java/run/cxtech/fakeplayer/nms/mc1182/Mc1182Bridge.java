@@ -20,6 +20,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
@@ -58,6 +59,8 @@ public final class Mc1182Bridge implements BotBridge {
   private final Scheduler scheduler;
   private final Logger log;
   private final Map<UUID, ServerPlayer> online = new ConcurrentHashMap<>();
+  /** 还在等 playerJoinReady 的假人: id -> 已等的 tick 数, 只用于超时提示。 */
+  private final Map<UUID, Integer> pendingJoinTicks = new ConcurrentHashMap<>();
 
   public Mc1182Bridge(Scheduler scheduler, Logger log) {
     this.server = MinecraftServer.getServer();
@@ -99,12 +102,15 @@ public final class Mc1182Bridge implements BotBridge {
 
       Mc1182Connection connection = new Mc1182Connection();
       server.getPlayerList().placeNewPlayer(connection, player);
-      // 已知缺口(本轮查证): 这一代 Paper 的 placeNewPlayer 把「真正入列」推迟到
-      // ServerGamePacketListenerImpl#playerJoinReady, 而那个字段只在 listener.tick() 里被消费;
-      // 玩家没进列表就不会被 tick, 于是假人建得出来、插件自己认得, 却进不了 PlayerList
-      // (Bukkit 查不到、选择器选不到、invsee/status 回「平台不支持」)。
-      // 要让 1.18.2 完全可用得另做一手:替它驱动入列, 同时绕开 listener.tick() 里的心跳超时。
+      // placeNewPlayer 开头会把 isRealPlayer 置回 true, 这里按我们的口径压回 false,
+      // 免得假人被统计 / 反作弊当成真人。
+      player.isRealPlayer = false;
+      // 这一代的入列是两段式的: placeNewPlayer 先登记登入票据、异步加载出生区块, 拿到区块之后才把
+      // 「真正入列」的 Runnable 挂到 connection.playerJoinReady 上, 由 listener.tick() 消费。
+      // 假人没有真实网卡, 我们也不会去 tick 它的连接(那会连心跳超时一起跑), 所以要在这里替它消费,
+      // 详见 pumpPendingJoin。
       online.put(bot.id(), player);
+      pendingJoinTicks.put(bot.id(), 0);
       return true;
     } catch (RuntimeException e) {
       log.log(Level.WARNING, "创建假人 " + bot.name() + " 时异常", e);
@@ -122,11 +128,54 @@ public final class Mc1182Bridge implements BotBridge {
     }
   }
 
+
+  /**
+   * 替假人消费一次「延迟入列」回调。
+   *
+   * <p>1.18.2 的 placeNewPlayer 不直接把人塞进玩家列表: 它先给出生区块挂 LOGIN 票据、异步加载,
+   * 拿到区块后才把「真正入列」的 Runnable 写进 {@code connection.playerJoinReady}, 等
+   * {@code PlayerConnection#tick()} 取走执行。而 listener 的 tick 又是由 NetworkManager 的 tick 驱动的,
+   * 假人没有真实网卡, 那条链路根本不会跑, 于是假人一直留在 pendingPlayers:
+   * 建得出来、插件自己认得, 但 Bukkit 查不到、选择器选不到。
+   *
+   * <p>这里每个 tick 看一眼那个字段: 一旦非空就取走并在主线程执行, 等价于补上那次 tick。
+   * 只执行一次, 且不碰 listener 的其余逻辑(心跳、超时), 所以假人不会被判超时踢掉。
+   */
+  private void pumpPendingJoin(Bot bot, ServerPlayer player) {
+    ServerGamePacketListenerImpl connection = player.connection;
+    if (connection == null) {
+      return;
+    }
+    Runnable ready = connection.playerJoinReady;
+    if (ready == null) {
+      Integer waited = pendingJoinTicks.merge(bot.id(), 1, Integer::sum);
+      // 区块异步加载偶尔要等一两秒, 20 秒还没落地说明卡住了, 提醒一次即可
+      if (waited == 400 && server.getPlayerList().getPlayer(player.getUUID()) == null) {
+        log.warning("假人 " + bot.name() + " 20 秒仍未入列: 出生区块的异步加载没有完成");
+      }
+      return;
+    }
+    connection.playerJoinReady = null;
+    pendingJoinTicks.remove(bot.id());
+    try {
+      ready.run();
+    } catch (RuntimeException e) {
+      log.log(Level.WARNING, "假人 " + bot.name() + " 执行入列回调时异常", e);
+      return;
+    }
+    // 入列回调里重新按「真人」处理的部分再压回去
+    player.isRealPlayer = false;
+    if (server.getPlayerList().getPlayer(player.getUUID()) == null) {
+      log.warning("假人 " + bot.name() + " 入列回调已执行, 但仍不在玩家列表");
+    }
+  }
+
   @Override
   public void despawn(Bot bot, Runnable onDone) {
     Runnable cleanup =
         () -> {
           ServerPlayer player = online.remove(bot.id());
+          pendingJoinTicks.remove(bot.id());
           try {
             if (player != null) {
               server.getPlayerList().remove(player);
@@ -148,6 +197,7 @@ public final class Mc1182Bridge implements BotBridge {
     if (player == null) {
       return;
     }
+    pumpPendingJoin(bot, player);
     // 实体本身由服务端 tick, 这里只把坐标回写给公共层, 让 list 看到的是真实位置
     bot.at(
         bot.world(), player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot());
