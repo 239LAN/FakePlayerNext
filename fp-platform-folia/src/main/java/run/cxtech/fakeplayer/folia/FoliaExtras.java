@@ -590,6 +590,7 @@ final class FoliaExtras implements BotExtras {
       core.settings(FoliaConfig.settings(plugin.getConfig()));
       core.policy(
           new run.cxtech.fakeplayer.config.PermissionPolicy(FoliaConfig.permissions(plugin.getConfig())));
+      core.remote(FoliaConfig.scripts(plugin.getConfig()));
       core.messages().override(FoliaConfig.messages(plugin.getConfig()));
       return true;
     } catch (RuntimeException e) {

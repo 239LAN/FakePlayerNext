@@ -587,6 +587,7 @@ final class SpigotExtras implements BotExtras {
       core.settings(SpigotConfig.settings(plugin.getConfig()));
       core.policy(
           new run.cxtech.fakeplayer.config.PermissionPolicy(SpigotConfig.permissions(plugin.getConfig())));
+      core.remote(SpigotConfig.scripts(plugin.getConfig()));
       core.messages().override(SpigotConfig.messages(plugin.getConfig()));
       return true;
     } catch (RuntimeException e) {

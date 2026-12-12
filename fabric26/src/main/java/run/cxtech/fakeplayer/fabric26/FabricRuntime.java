@@ -78,6 +78,7 @@ public final class FabricRuntime {
       core.store(new FileBotStore(new File(host.dataFolder(), "data"), LOG));
       core.scripts(
           new run.cxtech.fakeplayer.script.ScriptStore(new java.io.File(host.dataFolder(), "scripts"), LOG));
+      core.remote(FabricScripts.load(new java.io.File(host.dataFolder()), LOG));
       run.cxtech.fakeplayer.command.Commands.install(core);
       register(server);
 

@@ -40,6 +40,25 @@ permissions:
   # 踢别人创建的假人; 踢自己的假人不受这条限制
   kick-others: admin
 
+# 远程脚本(beta-3)
+#
+# 两条来源分开控制, 因为风险不一样: URL 由调用者给出, 等于让服务器去访问任意地址; 脚本 ID 只能拼到固定前缀后面。
+# 取回来的内容和本地写的一样要过完整校验, 不过就整份拒绝, 磁盘上不会留半截文件。
+scripts:
+  remote:
+    # 从任意 URL 取脚本(bot script saveurl / bot runurl): 默认关闭
+    url-enabled: false
+    # 按脚本 ID 从官方图形化编辑器取脚本(bot script saveid / bot runid): 默认开启
+    id-enabled: true
+    # 脚本 ID 的地址前缀; 只允许字母数字下划线短横, 拼进去不会越界
+    id-base: "https://fpscript.cxmc.net/id/"
+    # 连接与读取超时(毫秒)
+    timeout-ms: 5000
+    # 单份脚本体积上限(字节), 超了立刻中断下载
+    max-bytes: 262144
+    # 是否允许访问本机与内网地址。默认禁止: 打开等于把服务器当代理, 能探内网服务
+    allow-private: false
+
 # 消息覆盖(可选), 留空用内置中文
 messages: {}
 

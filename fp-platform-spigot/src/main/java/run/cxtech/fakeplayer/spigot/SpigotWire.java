@@ -76,6 +76,7 @@ public final class SpigotWire implements PluginWire {
     core = new FakePlayerCore(settings, scheduler, bridge, messages, plugin.getLogger());
     core.policy(
         new run.cxtech.fakeplayer.config.PermissionPolicy(SpigotConfig.permissions(plugin.getConfig())));
+    core.remote(SpigotConfig.scripts(plugin.getConfig()));
     SpigotExtras extras = new SpigotExtras(plugin, core);
     core.extras(extras);
     // 落盘: 假人的属性(皮肤、延迟、set 的开关)与每玩家默认配置都存到 data/ 下,

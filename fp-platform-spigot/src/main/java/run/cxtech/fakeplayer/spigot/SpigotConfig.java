@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.Map;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
+import run.cxtech.fakeplayer.config.ScriptRemoteConfig;
 import run.cxtech.fakeplayer.config.Settings;
 
 /** config.yml 到 Settings 的映射, 键名与旧版一致, 老配置可直接沿用。 */
@@ -54,6 +55,27 @@ final class SpigotConfig {
    *
    * <p>只收出现过的键, 没写的保持内置默认, 这样以后新增命令不必改老配置文件。
    */
+  /** 远程脚本开关与限额: config.yml 的 scripts 段。没写的键用内置默认值(URL 关、脚本 ID 开)。 */
+  static ScriptRemoteConfig scripts(FileConfiguration c) {
+    return ScriptRemoteConfig.from(
+        new ScriptRemoteConfig.Reader() {
+          @Override
+          public String string(String key, String def) {
+            return c.getString(key, def);
+          }
+
+          @Override
+          public int integer(String key, int def) {
+            return c.getInt(key, def);
+          }
+
+          @Override
+          public boolean bool(String key, boolean def) {
+            return c.getBoolean(key, def);
+          }
+        });
+  }
+
   static Map<String, String> permissions(FileConfiguration c) {
     Map<String, String> out = new HashMap<>();
     ConfigurationSection sec = c.getConfigurationSection("permissions");

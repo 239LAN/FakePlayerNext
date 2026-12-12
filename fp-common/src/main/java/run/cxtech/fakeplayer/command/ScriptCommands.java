@@ -14,11 +14,14 @@ import run.cxtech.fakeplayer.api.Actor;
 import run.cxtech.fakeplayer.bot.Bot;
 import run.cxtech.fakeplayer.bot.BotState;
 import run.cxtech.fakeplayer.core.FakePlayerCore;
+import run.cxtech.fakeplayer.config.ScriptRemoteConfig;
 import run.cxtech.fakeplayer.i18n.Messages;
 import run.cxtech.fakeplayer.script.Json;
 import run.cxtech.fakeplayer.script.JsonWrite;
+import run.cxtech.fakeplayer.script.RemoteScripts;
 import run.cxtech.fakeplayer.script.Script;
 import run.cxtech.fakeplayer.script.ScriptError;
+import run.cxtech.fakeplayer.script.ScriptParser;
 import run.cxtech.fakeplayer.script.ScriptRunner;
 import run.cxtech.fakeplayer.script.ScriptStore;
 import run.cxtech.fakeplayer.script.Steps;
@@ -56,8 +59,27 @@ public final class ScriptCommands {
             "fakeplayer.command.script",
             1,
             16,
-            "bot script <new|create|get|add|insert|set|remove|show|validate|delete|list|stop> ...",
+            "bot script <new|create|get|add|insert|set|remove|show|validate|delete|list|stop|saveurl|saveid> ...",
             (actor, args) -> group(core, actor, args)));
+
+    // 从 URL / 脚本 ID 取脚本后直接执行。与 run 分开成两条命令, 是为了让权限能单独收紧:
+    // 「能跑本地脚本」和「能让服务器去访问一个外部地址」不是一回事。
+    d.register(
+        new CommandSpec(
+            "runurl",
+            "fakeplayer.command.run",
+            2,
+            2,
+            "bot runurl <假人> <URL>",
+            (actor, args) -> runRemote(core, actor, args[0], args[1], false)));
+    d.register(
+        new CommandSpec(
+            "runid",
+            "fakeplayer.command.run",
+            2,
+            2,
+            "bot runid <假人> <脚本ID>",
+            (actor, args) -> runRemote(core, actor, args[0], args[1], true)));
   }
 
   /** 某个假人正在跑的脚本, 没有则返回 null。 */
@@ -86,6 +108,87 @@ public final class ScriptCommands {
       say(core, actor, e.key(), e.detail());
       return;
     }
+    start(core, actor, bot, script);
+  }
+
+  /**
+   * 从网络取一份脚本再执行。
+   *
+   * <p>取正文放在异步线程: 这是一次真实的网络请求, 在区域线程上做等于让一个外部站点的响应速度决定服务端的 tick。
+   * 取回来之后的校验、落盘与启动都回到全局线程, 与本地脚本走同一条路。
+   */
+  private static void runRemote(
+      FakePlayerCore core, Actor actor, String botName, String source, boolean byId) {
+    ScriptStore store = store(core, actor);
+    if (store == null) {
+      return;
+    }
+    ScriptRemoteConfig config = core.remote();
+    if (byId ? !config.idEnabled() : !config.urlEnabled()) {
+      say(core, actor, byId ? "script.remote.id-off" : "script.remote.url-off");
+      return;
+    }
+    Bot bot = core.registry().get(botName);
+    if (bot == null || bot.state() != BotState.ONLINE) {
+      say(core, actor, "attack.offline", botName);
+      return;
+    }
+    if (RUNNING.containsKey(bot.name().toLowerCase(Locale.ROOT))) {
+      say(core, actor, "script.busy", bot.name());
+      return;
+    }
+    say(core, actor, "script.remote.fetching", byId ? "id " + source : source);
+    core.scheduler()
+        .async(
+            () -> {
+              core.log().info("远程脚本: 开始取 " + source);
+              String body;
+              try {
+                body = byId ? RemoteScripts.fetchId(source, config) : RemoteScripts.fetchUrl(source, config);
+              } catch (ScriptError e) {
+                core.log().info("远程脚本: 取失败 " + source + " -> " + e.key() + " " + e.detail());
+                reply(core, actor, e.key(), e.detail());
+                return;
+              } catch (RuntimeException e) {
+                reply(core, actor, "script.remote.io", e.getMessage());
+                return;
+              }
+              core.log().info("远程脚本: 已取到 " + source + " (" + body.length() + " 字符)");
+              onGlobal(
+                  core,
+                  () -> {
+                        Script script;
+                        try {
+                          String name = RemoteScripts.declaredName(body, byId ? "id-" + source : "url");
+                          script =
+                              new ScriptParser(store)
+                                  .parse(name, RemoteScripts.prepareForRun(body, name));
+                        } catch (ScriptError e) {
+                          say(core, actor, e.key(), e.detail());
+                          return;
+                        }
+                        core.log()
+                            .info(
+                                "从"
+                                    + (byId ? "脚本 ID " + source : "URL " + source)
+                                    + " 取到脚本 "
+                                    + script.name()
+                                    + ", 由 "
+                                    + actor.name()
+                                    + " 在 "
+                                    + bot.name()
+                                    + " 上执行");
+                        start(core, actor, bot, script);
+                      });
+            });
+  }
+
+  /** 真正启动: 本地脚本与远程脚本在这里汇合, 权限门禁与「一个假人一个脚本」都在这一处判。 */
+  private static void start(FakePlayerCore core, Actor actor, Bot bot, Script script) {
+    if (RUNNING.containsKey(bot.name().toLowerCase(Locale.ROOT))) {
+      say(core, actor, "script.busy", bot.name());
+      return;
+    }
     if (!script.permission().isEmpty() && !actor.hasPermission(script.permission())) {
       say(core, actor, "denied");
       return;
@@ -93,7 +196,7 @@ public final class ScriptCommands {
     ScriptRunner runner =
         new ScriptRunner(
             core,
-            store,
+            store(core, actor),
             script,
             actor,
             (b, key, more) -> {
@@ -103,6 +206,25 @@ public final class ScriptCommands {
     RUNNING.put(bot.name().toLowerCase(Locale.ROOT), runner);
     bot.actions().submit(runner);
     say(core, actor, "script.run", bot.name(), script.name(), script.size(), script.expanded());
+  }
+
+  /**
+   * 从异步线程切回全局线程。
+   *
+   * <p>包一层 try/catch 不是为了吞故障, 而是因为异步任务里抛出的异常只会挂在日志里, 很难看出是哪个功能没了。
+   * 这里至少把「切回主线程失败」连同堆栈记下来, 而不是让远程脚本静默失效。
+   */
+  private static void onGlobal(FakePlayerCore core, Runnable task) {
+    try {
+      core.scheduler().global(task);
+    } catch (Throwable t) {
+      core.log().log(java.util.logging.Level.WARNING, "远程脚本: 切回主线程失败", t);
+    }
+  }
+
+  /** 异步线程里回话要走全局线程; RCON 与命令方块的发送者不在任一区域里。 */
+  private static void reply(FakePlayerCore core, Actor actor, String key, Object... args) {
+    onGlobal(core, () -> say(core, actor, key, args));
   }
 
   private static void group(FakePlayerCore core, Actor actor, String[] args) {
@@ -149,6 +271,12 @@ public final class ScriptCommands {
         break;
       case "stop":
         doStop(core, actor, rest);
+        break;
+      case "saveurl":
+        doSaveRemote(core, actor, store, rest, false);
+        break;
+      case "saveid":
+        doSaveRemote(core, actor, store, rest, true);
         break;
       case "reload":
         say(core, actor, "script.reloaded", store.list().size());
@@ -401,6 +529,66 @@ public final class ScriptCommands {
       names.add(e.name() + (e.error() == null ? "(" + e.steps() + ")" : "(坏: " + e.error() + ")"));
     }
     say(core, actor, "script.list", entries.size(), String.join(", ", names));
+  }
+
+  /**
+   * 从 URL 或脚本 ID 取一份脚本, 存成脚本目录里的文件。
+   *
+   * <p>取回来的内容和本地写的一样要过完整校验, 不过就整份拒绝, 磁盘上不留半截文件 —— 远程内容不享受任何豁免。
+   */
+  private static void doSaveRemote(
+      FakePlayerCore core, Actor actor, ScriptStore store, String[] rest, boolean byId) {
+    if (rest.length < 2) {
+      say(core, actor, byId ? "script.usage-saveid" : "script.usage-saveurl");
+      return;
+    }
+    String name = rest[0];
+    String source = rest[1];
+    boolean overwrite = rest.length > 2 && "confirm".equalsIgnoreCase(rest[2]);
+    if (!ScriptStore.validName(name)) {
+      say(core, actor, "script.error.bad-name", name);
+      return;
+    }
+    ScriptRemoteConfig config = core.remote();
+    if (byId ? !config.idEnabled() : !config.urlEnabled()) {
+      say(core, actor, byId ? "script.remote.id-off" : "script.remote.url-off");
+      return;
+    }
+    if (store.exists(name) && !overwrite) {
+      say(core, actor, "script.error.exists", name);
+      return;
+    }
+    say(core, actor, "script.remote.fetching", byId ? "id " + source : source);
+    core.scheduler()
+        .async(
+            () -> {
+              core.log().info("远程脚本: 开始取 " + source);
+              String body;
+              try {
+                body = byId ? RemoteScripts.fetchId(source, config) : RemoteScripts.fetchUrl(source, config);
+              } catch (ScriptError e) {
+                core.log().info("远程脚本: 取失败 " + source + " -> " + e.key() + " " + e.detail());
+                reply(core, actor, e.key(), e.detail());
+                return;
+              } catch (RuntimeException e) {
+                core.log().info("远程脚本: 取失败 " + source + " -> " + e);
+                reply(core, actor, "script.remote.io", e.getMessage());
+                return;
+              }
+              core.log().info("远程脚本: 已取到 " + source + " (" + body.length() + " 字符)");
+              onGlobal(
+                  core,
+                  () -> {
+                        try {
+                          Script saved = store.save(name, RemoteScripts.prepareForSave(body, name), true);
+                          core.log().info("远程脚本: 已保存为 " + name + " (" + saved.size() + " 步)");
+                          say(core, actor, "script.remote.saved", name, saved.size(), saved.expanded());
+                        } catch (ScriptError e) {
+                          core.log().info("远程脚本: 校验未通过 " + e.key() + " " + e.detail());
+                          say(core, actor, e.key(), e.detail());
+                        }
+                  });
+            });
   }
 
   private static void doStop(FakePlayerCore core, Actor actor, String[] rest) {

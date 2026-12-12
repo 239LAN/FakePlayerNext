@@ -132,3 +132,12 @@ permissions:
     default: op
   fakeplayer.command.kick.others:
     default: op
+  # beta-3: 从 URL / 脚本 ID 取脚本后执行; 与 run 共用同一条权限, 但可以从这里单独收紧
+  fakeplayer.command.runurl:
+    default: op
+    children:
+      fakeplayer.command.run: true
+  fakeplayer.command.runid:
+    default: op
+    children:
+      fakeplayer.command.run: true

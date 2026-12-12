@@ -116,6 +116,10 @@ public final class FakePlayerCore {
   /** 命令准入档位, 由平台层按 config.yml 建好后塞进来。 */
   private volatile PermissionPolicy policy = new PermissionPolicy();
 
+  /** 远程脚本开关与限额, 由平台层按配置建好; 默认值即「URL 关、脚本 ID 开」。 */
+  private volatile run.cxtech.fakeplayer.config.ScriptRemoteConfig remote =
+      run.cxtech.fakeplayer.config.ScriptRemoteConfig.defaults();
+
   /** 还原重试次数。Folia 上开服头几秒目标区域可能还没开始 tick, 创建会失败, 隔几秒再试一次就好。 */
   private volatile int restoreAttempts;
 
@@ -145,6 +149,15 @@ public final class FakePlayerCore {
   public Settings settings() { return settings; }
 
   public PermissionPolicy policy() { return policy; }
+
+  public run.cxtech.fakeplayer.config.ScriptRemoteConfig remote() { return remote; }
+
+  /** reload 用: 换一份远程脚本配置。 */
+  public void remote(run.cxtech.fakeplayer.config.ScriptRemoteConfig value) {
+    if (value != null) {
+      this.remote = value;
+    }
+  }
 
   public run.cxtech.fakeplayer.script.ScriptStore scripts() { return scripts; }
 

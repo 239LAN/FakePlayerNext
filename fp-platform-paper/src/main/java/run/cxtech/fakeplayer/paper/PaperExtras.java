@@ -595,6 +595,7 @@ final class PaperExtras implements BotExtras {
       core.settings(PaperConfig.settings(plugin.getConfig()));
       core.policy(
           new run.cxtech.fakeplayer.config.PermissionPolicy(PaperConfig.permissions(plugin.getConfig())));
+      core.remote(PaperConfig.scripts(plugin.getConfig()));
       core.messages().override(PaperConfig.messages(plugin.getConfig()));
       return true;
     } catch (RuntimeException e) {

@@ -68,9 +68,9 @@ public final class PermissionPolicy {
     "sneak", "sprint", "jump", "say", "cmd", "reload", "invsee", "enderchest", "drop",
     "dropstack", "dropinv", "swap", "hold", "turn", "sleep", "wakeup", "select", "tick",
     "autosleep", "lang", "move", "goto", "gotostop", "ride", "skin", "setping", "set", "menu",
-    "telemetry", "config", "place", "run", "script", "script new", "script create", "script add",
-    "script insert", "script remove", "script set", "script delete", "script begin", "script end",
-    "script reload", "script stop"
+    "telemetry", "config", "place", "run", "runurl", "runid", "script", "script new",
+    "script create", "script add", "script insert", "script remove", "script set", "script delete",
+    "script begin", "script end", "script reload", "script stop", "script saveurl", "script saveid"
   };
 
   /** 默认档位表。 */
