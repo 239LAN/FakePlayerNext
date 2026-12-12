@@ -12,9 +12,8 @@ description: 高性能假人插件
 website: https://cxmc.net
 folia-supported: true
 commands:
-  fakeplayer:
+  bot:
     description: 假人管理
-    aliases: [fp, bot]
     usage: /bot help
 permissions:
   fakeplayer.command.spawn:
@@ -123,4 +122,13 @@ permissions:
   fakeplayer.command.telemetry:
     default: op
   fakeplayer.command.config:
+    default: op
+  # beta-1: 放置方块与脚本引擎
+  fakeplayer.command.place:
+    default: op
+  fakeplayer.command.run:
+    default: op
+  fakeplayer.command.script:
+    default: op
+  fakeplayer.command.kick.others:
     default: op

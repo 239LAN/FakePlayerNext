@@ -104,6 +104,18 @@ public interface BotBridge {
   }
 
   /**
+   * 在指定坐标放置方块。
+   *
+   * <p>实现方须走原版「用手持物品点击某个面」的路径, 不得直接改方块, 否则保护插件与领地插件看不到这次放置。
+   * 手持什么物品由调用方先用 {@code BotExtras#holdItem} 切好。
+   *
+   * @return 1 = 已发起放置, 0 = 条件不满足(目标不可替换、四周无依托、超出手臂距离), -1 = 该变体未实现
+   */
+  default int place(Bot bot, int x, int y, int z) {
+    return -1;
+  }
+
+  /**
    * 伪造延迟: 把连接上的延迟字段改成给定毫秒, 并把新的延迟推给在场客户端。
    *
    * @return true = 已写入, false = 假人不在线、字段找不到或该变体没实现

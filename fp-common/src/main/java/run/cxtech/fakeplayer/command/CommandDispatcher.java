@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import run.cxtech.fakeplayer.api.Actor;
+import run.cxtech.fakeplayer.config.PermissionPolicy;
 import run.cxtech.fakeplayer.i18n.Messages;
 import run.cxtech.fakeplayer.telemetry.Telemetry;
 
@@ -32,10 +33,23 @@ public final class CommandDispatcher {
   /** 消息表: 分发器自己也要回话(无权限), 不能把中文写死在这里。 */
   private volatile Messages messages = new Messages();
 
+  /** 准入档位。配置里写了 all 就不再问平台, 写了 deny 则一律拒绝。 */
+  private volatile PermissionPolicy policy = new PermissionPolicy();
+
   public void messages(Messages value) {
     if (value != null) {
       this.messages = value;
     }
+  }
+
+  public void policy(PermissionPolicy value) {
+    if (value != null) {
+      this.policy = value;
+    }
+  }
+
+  public PermissionPolicy policy() {
+    return policy;
   }
 
   public void register(CommandSpec spec) {
@@ -89,7 +103,13 @@ public final class CommandDispatcher {
     if (spec == null) {
       return false;
     }
-    if (!spec.permission().isEmpty() && !actor.hasPermission(spec.permission())) {
+    // 两级命令(script add)按「命令 子命令」查档位; 没登记的组合退回命令本身。
+    String key = spec.name();
+    if (args.length > 0 && policy.contains(key + " " + args[0])) {
+      key = key + " " + args[0];
+    }
+    boolean platform = spec.permission().isEmpty() || actor.hasPermission(spec.permission());
+    if (!policy.allowed(key, platform)) {
       actor.send(messages.raw("prefix") + messages.raw("denied"));
       return true;
     }

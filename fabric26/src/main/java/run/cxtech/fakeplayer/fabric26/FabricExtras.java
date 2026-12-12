@@ -513,6 +513,55 @@ final class FabricExtras implements BotExtras {
     return true;
   }
 
+  /** 放置方块前把物品切到手中: 快捷栏直接切, 背包里与手持槽互换。 */
+  @Override
+  public int holdItem(Bot bot, String itemId) {
+    ServerPlayer p = player(bot);
+    if (p == null) {
+      return -1;
+    }
+    String want = itemId.indexOf(':') >= 0 ? itemId : "minecraft:" + itemId;
+    Inventory inv = p.getInventory();
+    for (int slot = 0; slot < 9; slot++) {
+      if (matches(inv.getItem(slot), want)) {
+        inv.setSelectedSlot(slot);
+        return slot;
+      }
+    }
+    for (int slot = 9; slot < 36; slot++) {
+      if (!matches(inv.getItem(slot), want)) {
+        continue;
+      }
+      int held = inv.getSelectedSlot();
+      ItemStack old = inv.getItem(held);
+      inv.setItem(held, inv.getItem(slot));
+      inv.setItem(slot, old);
+      return held;
+    }
+    return -3;
+  }
+
+  private static boolean matches(ItemStack stack, String want) {
+    return stack != null
+        && !stack.isEmpty()
+        && BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(want);
+  }
+
+  /** 读方块 id, 供放置之后复核; 读不到返回 null。 */
+  @Override
+  public String blockAt(Bot bot, int x, int y, int z) {
+    ServerPlayer p = player(bot);
+    if (p == null) {
+      return null;
+    }
+    try {
+      BlockState state = p.level().getBlockState(new BlockPos(x, y, z));
+      return BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
   @Override
   public boolean reload() {
     // Fabric 版没有自己的配置文件, 全部走默认值, 没有可重读的东西。

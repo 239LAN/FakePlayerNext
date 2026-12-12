@@ -73,8 +73,11 @@ public final class FabricRuntime {
                 return names;
               });
       core = new FakePlayerCore(settings, scheduler, bridge, messages, LOG);
+      core.policy(new run.cxtech.fakeplayer.config.PermissionPolicy());
       core.extras(new FabricExtras(server, core));
       core.store(new FileBotStore(new File(host.dataFolder(), "data"), LOG));
+      core.scripts(
+          new run.cxtech.fakeplayer.script.ScriptStore(new java.io.File(host.dataFolder(), "scripts"), LOG));
       run.cxtech.fakeplayer.command.Commands.install(core);
       register(server);
 
@@ -134,13 +137,6 @@ public final class FabricRuntime {
                                     execute(
                                         ctx.getSource(),
                                         StringArgumentType.getString(ctx, "args")))));
-    server
-        .getCommands()
-        .getDispatcher()
-        .register(
-            LiteralArgumentBuilder.<CommandSourceStack>literal("fakeplayer")
-                .requires(source -> source.hasPermission(2))
-                .redirect(root));
   }
 
   private static int execute(CommandSourceStack source, String line) {

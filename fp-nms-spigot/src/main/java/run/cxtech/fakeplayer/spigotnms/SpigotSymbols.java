@@ -159,7 +159,7 @@ public final class SpigotSymbols {
     return new String[] {"setYRot", "setRotation"};
   }
 
-  /** 记录一次探测命中, 便于 /fp debug 打出来。 */
+  /** 记录一次探测命中, 便于 /bot debug 打出来。 */
   void note(String symbol, String winner) {
     resolved.put(symbol, winner);
   }

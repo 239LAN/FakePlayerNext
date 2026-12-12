@@ -22,6 +22,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import run.cxtech.fakeplayer.api.Actor;
@@ -196,6 +197,60 @@ public final class Mc1201Bridge implements BotBridge {
     BlockHitResult hit = new BlockHitResult(eye, Direction.UP, below, false);
     player.gameMode.useItemOn(player, level, stack, InteractionHand.MAIN_HAND, hit);
     return true;
+  }
+
+  /**
+   * 在指定坐标放置方块。
+   *
+   * <p>不直接改方块, 而是走原版「用手中的物品点某个面」这条路: 只有这样才会触发保护插件与领地插件的事件,
+   * 也才会让火把、告示牌这类需要依据面朝向的方块长对方向。命中面按上、下、北、南、东、西的顺序找相邻实体方块,
+   * 找不到就说明目标四周都是空气, 原版也放不上。
+   *
+   * @return 1 = 已发起放置(是否真放上由调用方读方块复核), 0 = 条件不满足, -1 不会被返回
+   */
+  @Override
+  public int place(Bot bot, int x, int y, int z) {
+    ServerPlayer player = online.get(bot.id());
+    if (player == null) {
+      return 0;
+    }
+    ServerLevel level = (ServerLevel) player.level();
+    BlockPos pos = new BlockPos(x, y, z);
+    BlockState target = level.getBlockState(pos);
+    if (!target.canBeReplaced()) {
+      return 0;
+    }
+    Direction[] order = {
+      Direction.UP, Direction.DOWN, Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST
+    };
+    Direction toward = null;
+    BlockPos anchor = null;
+    for (Direction d : order) {
+      BlockPos near = pos.relative(d);
+      BlockState state = level.getBlockState(near);
+      if (state.isAir() || state.canBeReplaced()) {
+        continue;
+      }
+      toward = d;
+      anchor = near;
+      break;
+    }
+    if (toward == null || anchor == null) {
+      return 0;
+    }
+    // 命中点在相邻方块朝目标的那一面上; 面朝方向是 toward 的反向。
+    Vec3 hit =
+        Vec3.atCenterOf(anchor)
+            .add(toward.getStepX() * 0.5d, toward.getStepY() * 0.5d, toward.getStepZ() * 0.5d);
+    Direction face = toward.getOpposite();
+    // 4.5 格的平方: 生存模式下方块交互距离, 超出手够不到, 原版本身也会拒绝。
+    if (player.getEyePosition().distanceToSqr(hit) > 20.25d) {
+      return 0;
+    }
+    BlockHitResult result = new BlockHitResult(hit, face, anchor, false);
+    ItemStack stack = player.getInventory().getSelected();
+    player.gameMode.useItemOn(player, level, stack, InteractionHand.MAIN_HAND, result);
+    return 1;
   }
 
   @Override

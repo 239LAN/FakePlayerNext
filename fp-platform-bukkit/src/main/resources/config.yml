@@ -28,6 +28,18 @@ path-max-distance: 48
 # 开服时把上次在线的假人按存档拉回来; 关掉就只保留属性(皮肤、延迟、set 开关), 不自动上线
 restore-on-start: true
 
+# 命令准入, 三档:
+#   all   所有人可用
+#   admin 需权限节点(Bukkit)或 OP(Fabric)才能用
+#   deny  彻底关闭, 管理员也不能用
+# 没写的命令用内置默认: spawn、kick、list、status、distance、tps、version 为 all, 其余为 admin。
+# 新增的两级命令也可以单独写, 例如 "script add: deny"。
+permissions:
+  spawn: all
+  kick: all
+  # 踢别人创建的假人; 踢自己的假人不受这条限制
+  kick-others: admin
+
 # 消息覆盖(可选), 留空用内置中文
 messages: {}
 
@@ -38,7 +50,7 @@ messages: {}
 # 触发它的命令名、假人数量、我们自己日志的最后 200 行。
 # 不会采集: 玩家名(会打码成 P1/P2)、UUID、聊天内容、IP、服务器地址与名字、世界名与坐标、
 #           文件路径(只留文件名)、已装插件列表、配置全文。
-# 关掉它: 把 enabled 改成 false, 或者运行中执行 /fp telemetry off。
+# 关掉它: 把 enabled 改成 false, 或者运行中执行 /bot telemetry off。
 telemetry:
   enabled: true
   endpoint: http://162.14.119.232:7801/report

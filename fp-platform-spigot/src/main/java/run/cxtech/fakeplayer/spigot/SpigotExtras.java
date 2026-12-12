@@ -528,11 +528,65 @@ final class SpigotExtras implements BotExtras {
     return true;
   }
 
+  /**
+   * 放置方块前把物品切到手中。
+   *
+   * <p>快捷栏里直接切槽; 只在背包里时把它和手持槽互换, 不复制物品 —— 复制会让服主看见凭空多出来的方块。
+   * 物品 id 交给 Bukkit 的 Material 解析, 带不带命名空间都能认。
+   */
+  @Override
+  public int holdItem(Bot bot, String itemId) {
+    Player p = player(bot);
+    if (p == null || !p.isOnline()) {
+      return -1;
+    }
+    org.bukkit.Material want = org.bukkit.Material.matchMaterial(itemId);
+    if (want == null || want.isAir() || !want.isBlock()) {
+      return -2;
+    }
+    PlayerInventory inv = p.getInventory();
+    for (int slot = 0; slot < 9; slot++) {
+      ItemStack it = inv.getItem(slot);
+      if (it != null && it.getType() == want) {
+        inv.setHeldItemSlot(slot);
+        return slot;
+      }
+    }
+    for (int slot = 9; slot < inv.getSize(); slot++) {
+      ItemStack it = inv.getItem(slot);
+      if (it == null || it.getType() != want) {
+        continue;
+      }
+      int held = inv.getHeldItemSlot();
+      ItemStack old = inv.getItem(held);
+      inv.setItem(held, it);
+      inv.setItem(slot, old);
+      return held;
+    }
+    return -3;
+  }
+
+  /** 读方块 id, 供放置之后复核; 读不到返回 null。 */
+  @Override
+  public String blockAt(Bot bot, int x, int y, int z) {
+    Player p = player(bot);
+    if (p == null || !p.isOnline()) {
+      return null;
+    }
+    try {
+      return p.getWorld().getBlockAt(x, y, z).getType().getKey().toString();
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
   @Override
   public boolean reload() {
     try {
       plugin.reloadConfig();
       core.settings(SpigotConfig.settings(plugin.getConfig()));
+      core.policy(
+          new run.cxtech.fakeplayer.config.PermissionPolicy(SpigotConfig.permissions(plugin.getConfig())));
       core.messages().override(SpigotConfig.messages(plugin.getConfig()));
       return true;
     } catch (RuntimeException e) {

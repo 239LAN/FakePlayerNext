@@ -59,7 +59,7 @@ public final class Commands {
             "fakeplayer.command.spawn",
             0,
             1,
-            "fp spawn [名字]",
+            "bot spawn [名字]",
             (actor, args) -> {
               String name = args.length > 0 ? args[0] : suggestName(core, actor.name());
               SpawnRequest point = core.bridge().spawnPointOf(actor);
@@ -87,11 +87,15 @@ public final class Commands {
             "fakeplayer.command.kick",
             1,
             1,
-            "fp kick <名字>",
+            "bot kick <名字>",
             (actor, args) -> {
               Bot bot = find(core, actor, args[0]);
               if (bot == null) {
                 say(core, actor, "kick.none", args[0]);
+                return;
+              }
+              if (!mayKick(core, actor, bot)) {
+                say(core, actor, "kick.not-owner", bot.name());
                 return;
               }
               say(core, actor, "kick.ok", bot.name());
@@ -105,7 +109,7 @@ public final class Commands {
             "fakeplayer.command.kickall",
             0,
             0,
-            "fp kickall",
+            "bot kickall",
             (actor, args) -> {
               int size = core.registry().size();
               if (size == 0) {
@@ -122,7 +126,7 @@ public final class Commands {
             "fakeplayer.command.list",
             0,
             0,
-            "fp list",
+            "bot list",
             (actor, args) -> {
               List<Bot> bots = new ArrayList<>(core.registry().all());
               say(core, actor, "list.header", bots.size());
@@ -149,7 +153,7 @@ public final class Commands {
             "fakeplayer.command.rename",
             2,
             2,
-            "fp rename <旧名> <新名>",
+            "bot rename <旧名> <新名>",
             (actor, args) -> {
               Bot bot = find(core, actor, args[0]);
               if (bot == null) {
@@ -179,7 +183,7 @@ public final class Commands {
             "fakeplayer.command.attack",
             2,
             2,
-            "fp attack <名字> <目标>",
+            "bot attack <名字> <目标>",
             (actor, args) -> {
               Bot bot = find(core, actor, args[0]);
               if (bot == null || bot.state() != BotState.ONLINE) {
@@ -201,7 +205,7 @@ public final class Commands {
             "fakeplayer.command.mine",
             4,
             4,
-            "fp mine <名字> <x> <y> <z>",
+            "bot mine <名字> <x> <y> <z>",
             (actor, args) -> {
               Bot bot = find(core, actor, args[0]);
               if (bot == null || bot.state() != BotState.ONLINE) {
@@ -216,7 +220,7 @@ public final class Commands {
                 y = Integer.parseInt(args[2]);
                 z = Integer.parseInt(args[3]);
               } catch (NumberFormatException e) {
-                say(core, actor, "usage", "fp mine <名字> <x> <y> <z>");
+                say(core, actor, "usage", "bot mine <名字> <x> <y> <z>");
                 return;
               }
               bot.actions().submit(new MineAction(x, y, z));
@@ -225,11 +229,62 @@ public final class Commands {
 
     d.register(
         new CommandSpec(
+            "place",
+            "fakeplayer.command.place",
+            5,
+            5,
+            "bot place <名字> <x> <y> <z> <物品ID>",
+            (actor, args) -> {
+              Bot bot = find(core, actor, args[0]);
+              if (bot == null || bot.state() != BotState.ONLINE) {
+                say(core, actor, "attack.offline", args[0]);
+                return;
+              }
+              int x;
+              int y;
+              int z;
+              try {
+                x = Integer.parseInt(args[1]);
+                y = Integer.parseInt(args[2]);
+                z = Integer.parseInt(args[3]);
+              } catch (NumberFormatException e) {
+                say(core, actor, "place.bad-coords", args[1], args[2], args[3]);
+                return;
+              }
+              int slot = core.extras().holdItem(bot, args[4]);
+              if (slot == -1) {
+                say(core, actor, "attack.offline", bot.name());
+                return;
+              }
+              if (slot == -2) {
+                say(core, actor, "place.bad-item", args[4]);
+                return;
+              }
+              if (slot < 0) {
+                say(core, actor, "place.no-item", bot.name(), args[4]);
+                return;
+              }
+              bot.actions()
+                  .submit(
+                      new run.cxtech.fakeplayer.action.impl.PlaceAction(
+                          core.extras(),
+                          x,
+                          y,
+                          z,
+                          (placed, key, more) -> {
+                            // 结果也写一行到控制台: 命令回话只到发起者那里, 服主复盘时看不到。
+                            core.log().info("放置结果: " + key);
+                            core.scheduler().global(() -> say(core, actor, key, more));
+                          }));
+            }));
+
+    d.register(
+        new CommandSpec(
             "use",
             "fakeplayer.command.use",
             1,
             1,
-            "fp use <名字>",
+            "bot use <名字>",
             (actor, args) -> {
               Bot bot = find(core, actor, args[0]);
               if (bot == null || bot.state() != BotState.ONLINE) {
@@ -246,7 +301,7 @@ public final class Commands {
             "fakeplayer.command.look",
             3,
             3,
-            "fp look <名字> <yaw> <pitch>",
+            "bot look <名字> <yaw> <pitch>",
             (actor, args) -> {
               Bot bot = find(core, actor, args[0]);
               if (bot == null || bot.state() != BotState.ONLINE) {
@@ -260,7 +315,7 @@ public final class Commands {
                 core.bridge().rotate(bot, yaw, pitch);
                 say(core, actor, "look.ok", bot.name(), num(yaw), num(pitch));
               } catch (NumberFormatException e) {
-                say(core, actor, "usage", "fp look <名字> <yaw> <pitch>");
+                say(core, actor, "usage", "bot look <名字> <yaw> <pitch>");
               }
             }));
 
@@ -270,7 +325,7 @@ public final class Commands {
             "fakeplayer.command.stop",
             1,
             1,
-            "fp stop <名字>",
+            "bot stop <名字>",
             (actor, args) -> {
               Bot bot = find(core, actor, args[0]);
               if (bot == null) {
@@ -287,7 +342,7 @@ public final class Commands {
             "fakeplayer.command.move",
             3,
             3,
-            "fp move <名字> <方向> <格数>",
+            "bot move <名字> <方向> <格数>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -303,7 +358,7 @@ public final class Commands {
               try {
                 distance = Double.parseDouble(args[2]);
               } catch (NumberFormatException e) {
-                say(core, actor, "usage", "fp move <名字> <方向> <格数>");
+                say(core, actor, "usage", "bot move <名字> <方向> <格数>");
                 return;
               }
               if (distance <= 0.0d || distance > 256.0d) {
@@ -340,7 +395,7 @@ public final class Commands {
             "fakeplayer.command.goto",
             4,
             4,
-            "fp goto <名字> <x> <y> <z>",
+            "bot goto <名字> <x> <y> <z>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -354,7 +409,7 @@ public final class Commands {
                 gy = Integer.parseInt(args[2]);
                 gz = Integer.parseInt(args[3]);
               } catch (NumberFormatException e) {
-                say(core, actor, "usage", "fp goto <名字> <x> <y> <z>");
+                say(core, actor, "usage", "bot goto <名字> <x> <y> <z>");
                 return;
               }
               double far = Math.sqrt(sq(bot, gx, gy, gz));
@@ -419,7 +474,7 @@ public final class Commands {
             "fakeplayer.command.gotostop",
             1,
             1,
-            "fp gotostop <名字>",
+            "bot gotostop <名字>",
             (actor, args) -> {
               Bot bot = find(core, actor, args[0]);
               if (bot == null) {
@@ -437,7 +492,7 @@ public final class Commands {
             "fakeplayer.command.ride",
             2,
             2,
-            "fp ride <名字> <实体名|stop>",
+            "bot ride <名字> <实体名|stop>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -492,7 +547,7 @@ public final class Commands {
             "fakeplayer.command.kill",
             1,
             1,
-            "fp kill <名字>",
+            "bot kill <名字>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -516,7 +571,7 @@ public final class Commands {
             "fakeplayer.command.killall",
             0,
             0,
-            "fp killall",
+            "bot killall",
             (actor, args) -> {
               List<Bot> bots = new ArrayList<>(core.registry().all());
               if (bots.isEmpty()) {
@@ -542,7 +597,7 @@ public final class Commands {
             "fakeplayer.command.skin",
             2,
             3,
-            "fp skin <名字> <在线玩家|纹理值> [签名] | value <纹理值> [签名] | reset",
+            "bot skin <名字> <在线玩家|纹理值> [签名] | value <纹理值> [签名] | reset",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -577,7 +632,7 @@ public final class Commands {
               String source;
               if ("value".equalsIgnoreCase(mode)) {
                 if (args.length < 3) {
-                  say(core, actor, "usage", "fp skin <名字> value <纹理值> [签名]");
+                  say(core, actor, "usage", "bot skin <名字> value <纹理值> [签名]");
                   return;
                 }
                 value = args[2];
@@ -641,7 +696,7 @@ public final class Commands {
             "fakeplayer.command.setping",
             2,
             2,
-            "fp setping <名字> <毫秒|off>",
+            "bot setping <名字> <毫秒|off>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -698,7 +753,7 @@ public final class Commands {
             "fakeplayer.command.status",
             1,
             1,
-            "fp status <名字>",
+            "bot status <名字>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -775,7 +830,7 @@ public final class Commands {
             "fakeplayer.command.tp",
             4,
             5,
-            "fp tp <名字> <x> <y> <z> [世界]",
+            "bot tp <名字> <x> <y> <z> [世界]",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -789,7 +844,7 @@ public final class Commands {
                 y = Double.parseDouble(args[2]);
                 z = Double.parseDouble(args[3]);
               } catch (NumberFormatException e) {
-                say(core, actor, "usage", "fp tp <名字> <x> <y> <z> [世界]");
+                say(core, actor, "usage", "bot tp <名字> <x> <y> <z> [世界]");
                 return;
               }
               String world = args.length > 4 ? args[4] : bot.world();
@@ -811,7 +866,7 @@ public final class Commands {
             "fakeplayer.command.tphere",
             1,
             1,
-            "fp tphere <名字>",
+            "bot tphere <名字>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -851,7 +906,7 @@ public final class Commands {
             "fakeplayer.command.respawn",
             1,
             1,
-            "fp respawn <名字>",
+            "bot respawn <名字>",
             (actor, args) -> {
               Bot onlineBot = core.registry().get(args[0]);
               if (onlineBot != null && onlineBot.state() == BotState.ONLINE) {
@@ -903,7 +958,7 @@ public final class Commands {
             "fakeplayer.command.sneak",
             2,
             2,
-            "fp sneak <名字> <on|off>",
+            "bot sneak <名字> <on|off>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -911,7 +966,7 @@ public final class Commands {
               }
               Boolean on = toggle(args[1]);
               if (on == null) {
-                say(core, actor, "usage", "fp sneak <名字> <on|off>");
+                say(core, actor, "usage", "bot sneak <名字> <on|off>");
                 return;
               }
               if (!core.extras().sneak(bot, on)) {
@@ -927,7 +982,7 @@ public final class Commands {
             "fakeplayer.command.sprint",
             2,
             2,
-            "fp sprint <名字> <on|off>",
+            "bot sprint <名字> <on|off>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -935,7 +990,7 @@ public final class Commands {
               }
               Boolean on = toggle(args[1]);
               if (on == null) {
-                say(core, actor, "usage", "fp sprint <名字> <on|off>");
+                say(core, actor, "usage", "bot sprint <名字> <on|off>");
                 return;
               }
               if (!core.extras().sprint(bot, on)) {
@@ -951,7 +1006,7 @@ public final class Commands {
             "fakeplayer.command.jump",
             1,
             1,
-            "fp jump <名字>",
+            "bot jump <名字>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -970,7 +1025,7 @@ public final class Commands {
             "fakeplayer.command.say",
             2,
             64,
-            "fp say <名字> <内容>",
+            "bot say <名字> <内容>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -990,7 +1045,7 @@ public final class Commands {
             "fakeplayer.command.cmd",
             2,
             64,
-            "fp cmd <名字> <命令>",
+            "bot cmd <名字> <命令>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -1013,7 +1068,7 @@ public final class Commands {
             "fakeplayer.command.distance",
             0,
             0,
-            "fp distance",
+            "bot distance",
             (actor, args) -> {
               if (!(actor instanceof Locatable)) {
                 say(core, actor, "tp.console");
@@ -1053,7 +1108,7 @@ public final class Commands {
             "fakeplayer.command.reload",
             0,
             0,
-            "fp reload",
+            "bot reload",
             (actor, args) -> {
               if (!core.extras().reload()) {
                 say(core, actor, "reload.failed");
@@ -1068,7 +1123,7 @@ public final class Commands {
             "",
             0,
             0,
-            "fp version",
+            "bot version",
             (actor, args) -> {
               say(core, actor, "version.info", core.extras().version(), core.registry().size());
             }));
@@ -1079,7 +1134,7 @@ public final class Commands {
             "fakeplayer.command.select",
             0,
             1,
-            "fp select [名字]",
+            "bot select [名字]",
             (actor, args) -> {
               if (args.length == 0) {
                 String current = SELECTED.get(actor.id());
@@ -1105,7 +1160,7 @@ public final class Commands {
             "fakeplayer.command.invsee",
             1,
             1,
-            "fp invsee <名字>",
+            "bot invsee <名字>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot != null) {
@@ -1119,7 +1174,7 @@ public final class Commands {
             "fakeplayer.command.enderchest",
             1,
             1,
-            "fp enderchest <名字>",
+            "bot enderchest <名字>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot != null) {
@@ -1133,7 +1188,7 @@ public final class Commands {
             "fakeplayer.command.drop",
             1,
             1,
-            "fp drop <名字>",
+            "bot drop <名字>",
             (actor, args) -> doDrop(core, actor, args[0], 0)));
 
     d.register(
@@ -1142,7 +1197,7 @@ public final class Commands {
             "fakeplayer.command.dropstack",
             1,
             1,
-            "fp dropstack <名字>",
+            "bot dropstack <名字>",
             (actor, args) -> doDrop(core, actor, args[0], 1)));
 
     d.register(
@@ -1151,7 +1206,7 @@ public final class Commands {
             "fakeplayer.command.dropinv",
             1,
             1,
-            "fp dropinv <名字>",
+            "bot dropinv <名字>",
             (actor, args) -> doDrop(core, actor, args[0], 2)));
 
     d.register(
@@ -1160,7 +1215,7 @@ public final class Commands {
             "fakeplayer.command.swap",
             1,
             1,
-            "fp swap <名字>",
+            "bot swap <名字>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -1179,7 +1234,7 @@ public final class Commands {
             "fakeplayer.command.hold",
             2,
             2,
-            "fp hold <名字> <0-8>",
+            "bot hold <名字> <0-8>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -1214,7 +1269,7 @@ public final class Commands {
             "fakeplayer.command.turn",
             2,
             3,
-            "fp turn <名字> <yaw> [pitch]",
+            "bot turn <名字> <yaw> [pitch]",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -1228,7 +1283,7 @@ public final class Commands {
                   pitch = Float.parseFloat(args[2]);
                 }
               } catch (NumberFormatException e) {
-                say(core, actor, "usage", "fp turn <名字> <yaw> [pitch]");
+                say(core, actor, "usage", "bot turn <名字> <yaw> [pitch]");
                 return;
               }
               if (pitch > 90.0F) {
@@ -1256,7 +1311,7 @@ public final class Commands {
             "fakeplayer.command.sleep",
             1,
             1,
-            "fp sleep <名字>",
+            "bot sleep <名字>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -1275,7 +1330,7 @@ public final class Commands {
             "fakeplayer.command.wakeup",
             1,
             1,
-            "fp wakeup <名字>",
+            "bot wakeup <名字>",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -1294,11 +1349,11 @@ public final class Commands {
             "fakeplayer.command.tick",
             1,
             2,
-            "fp tick <on|off> [名字]",
+            "bot tick <on|off> [名字]",
             (actor, args) -> {
               Boolean on = toggle(args[0]);
               if (on == null) {
-                say(core, actor, "usage", "fp tick <on|off> [名字]");
+                say(core, actor, "usage", "bot tick <on|off> [名字]");
                 return;
               }
               List<Bot> targets = targets(core, actor, args, 1);
@@ -1330,11 +1385,11 @@ public final class Commands {
             "fakeplayer.command.autosleep",
             1,
             2,
-            "fp autosleep <on|off> [名字]",
+            "bot autosleep <on|off> [名字]",
             (actor, args) -> {
               Boolean on = toggle(args[0]);
               if (on == null) {
-                say(core, actor, "usage", "fp autosleep <on|off> [名字]");
+                say(core, actor, "usage", "bot autosleep <on|off> [名字]");
                 return;
               }
               List<Bot> targets = targets(core, actor, args, 1);
@@ -1374,7 +1429,7 @@ public final class Commands {
             "fakeplayer.command.tps",
             0,
             0,
-            "fp tps",
+            "bot tps",
             (actor, args) -> {
               double[] values = core.tps();
               if (values[0] < 0.0d) {
@@ -1398,7 +1453,7 @@ public final class Commands {
             "fakeplayer.command.lang",
             0,
             1,
-            "fp lang [语言]",
+            "bot lang [语言]",
             (actor, args) -> {
               String available = String.join("/", Messages.available());
               if (args.length == 0) {
@@ -1420,7 +1475,7 @@ public final class Commands {
             "fakeplayer.command.set",
             2,
             3,
-            "fp set <名字> <属性> [值|list]",
+            "bot set <名字> <属性> [值|list]",
             (actor, args) -> {
               Bot bot = online(core, actor, args[0]);
               if (bot == null) {
@@ -1450,7 +1505,7 @@ public final class Commands {
                 return;
               }
               if (args.length < 3) {
-                say(core, actor, "usage", "fp set <名字> <属性> <值>");
+                say(core, actor, "usage", "bot set <名字> <属性> <值>");
                 return;
               }
               if (!applyTrait(core, actor, bot, args[1].toLowerCase(Locale.ROOT), args[2])) {
@@ -1473,7 +1528,7 @@ public final class Commands {
             "fakeplayer.command.menu",
             0,
             1,
-            "fp menu [名字]",
+            "bot menu [名字]",
             (actor, args) -> {
               Bot bot = online(core, actor, args.length > 0 ? args[0] : "-s");
               if (bot == null) {
@@ -1513,7 +1568,7 @@ public final class Commands {
             "fakeplayer.command.config",
             0,
             4,
-            "fp config [玩家] [show|set <键> <值>|reset]",
+            "bot config [玩家] [show|set <键> <值>|reset]",
             (actor, args) -> {
               String player = args.length >= 1 ? args[0] : actor.name();
               String action = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "show";
@@ -1543,7 +1598,7 @@ public final class Commands {
                 return;
               }
               if (!"set".equals(action) || args.length < 4) {
-                say(core, actor, "usage", "fp config <玩家> set <键> <值>");
+                say(core, actor, "usage", "bot config <玩家> set <键> <值>");
                 return;
               }
               String key = args[2].toLowerCase(Locale.ROOT);
@@ -1586,13 +1641,16 @@ public final class Commands {
 
     // 遥测: 默认开启, 所以控制台那行警告里提到的「配置项」之外, 还必须有一条命令能在运行期关掉,
     // 否则服主得改文件重启才敢用。
+    // 脚本命令: run 与 script 组, 与其它命令同一套分发与权限
+    ScriptCommands.install(core);
+
     d.register(
         new CommandSpec(
             "telemetry",
             "fakeplayer.command.telemetry",
             0,
             1,
-            "fp telemetry [status|on|off|preview|send|test]",
+            "bot telemetry [status|on|off|preview|send|test]",
             (actor, args) -> {
               Telemetry t = Telemetry.get();
               String action = args.length > 0 ? args[0].toLowerCase(Locale.ROOT) : "status";
@@ -2105,6 +2163,22 @@ public final class Commands {
       return onOff(core, bot.traits().invisible());
     }
     return onOff(core, bot.traits().flying());
+  }
+
+  /**
+   * 踢假人的归属判定: 自己建的可以直接踢; 别人的要看 kick-others 档位(默认 admin), 或者持有
+   * fakeplayer.command.kick.others 节点。控制台与命令方块没有「自己」的概念, 一律放行。
+   */
+  private static boolean mayKick(FakePlayerCore core, Actor actor, Bot bot) {
+    if (!actor.isPlayer()) {
+      return true;
+    }
+    String creator = bot.creator();
+    if (creator != null && creator.equalsIgnoreCase(actor.name())) {
+      return true;
+    }
+    return core.policy()
+        .allowed("kick-others", actor.hasPermission("fakeplayer.command.kick.others"));
   }
 
   private static void say(FakePlayerCore core, Actor actor, String key, Object... args) {    Messages m = core.messages();

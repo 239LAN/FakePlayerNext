@@ -26,6 +26,7 @@ import run.cxtech.fakeplayer.bot.Grave;
 import run.cxtech.fakeplayer.bot.NameRules;
 import run.cxtech.fakeplayer.bot.SpawnRequest;
 import run.cxtech.fakeplayer.command.CommandDispatcher;
+import run.cxtech.fakeplayer.config.PermissionPolicy;
 import run.cxtech.fakeplayer.config.Settings;
 import run.cxtech.fakeplayer.i18n.Messages;
 import run.cxtech.fakeplayer.store.BotStore;
@@ -109,6 +110,12 @@ public final class FakePlayerCore {
    */
   private volatile int restoreCountdown = -1;
 
+  /** 脚本目录, 由平台层给出数据目录后建好; 为空时脚本命令回「不可用」。 */
+  private volatile run.cxtech.fakeplayer.script.ScriptStore scripts;
+
+  /** 命令准入档位, 由平台层按 config.yml 建好后塞进来。 */
+  private volatile PermissionPolicy policy = new PermissionPolicy();
+
   /** 还原重试次数。Folia 上开服头几秒目标区域可能还没开始 tick, 创建会失败, 隔几秒再试一次就好。 */
   private volatile int restoreAttempts;
 
@@ -136,6 +143,20 @@ public final class FakePlayerCore {
   }
 
   public Settings settings() { return settings; }
+
+  public PermissionPolicy policy() { return policy; }
+
+  public run.cxtech.fakeplayer.script.ScriptStore scripts() { return scripts; }
+
+  public void scripts(run.cxtech.fakeplayer.script.ScriptStore value) { this.scripts = value; }
+
+  /** reload 用: 换一份档位, 同时同步到分发器。 */
+  public void policy(PermissionPolicy value) {
+    if (value != null) {
+      this.policy = value;
+      this.commands.policy(value);
+    }
+  }
 
   /** reload 用: 整份替换。 */
   public void settings(Settings value) {

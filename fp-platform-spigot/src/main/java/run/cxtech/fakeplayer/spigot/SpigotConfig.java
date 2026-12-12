@@ -48,4 +48,23 @@ final class SpigotConfig {
     }
     return out;
   }
+
+  /**
+   * 命令准入档位: config.yml 的 permissions 段, 键是命令名, 值是 all / admin / deny。
+   *
+   * <p>只收出现过的键, 没写的保持内置默认, 这样以后新增命令不必改老配置文件。
+   */
+  static Map<String, String> permissions(FileConfiguration c) {
+    Map<String, String> out = new HashMap<>();
+    ConfigurationSection sec = c.getConfigurationSection("permissions");
+    if (sec != null) {
+      for (String key : sec.getKeys(false)) {
+        String value = sec.getString(key);
+        if (value != null) {
+          out.put(key, value);
+        }
+      }
+    }
+    return out;
+  }
 }

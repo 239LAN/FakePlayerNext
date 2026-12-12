@@ -134,6 +134,26 @@ public interface BotExtras {
   }
 
   /**
+   * 把指定物品切到手持位, 供放置方块使用。
+   *
+   * <p>快捷栏里有时直接切槽; 只在背包里时把它与手持槽互换, 不复制物品。物品 id 接受带或不带命名空间的写法。
+   *
+   * @return 切好之后的槽位(&gt;=0, 0 是快捷栏第一格); -1 假人不在线, -2 物品 id 不认识, -3 背包里没有
+   */
+  default int holdItem(Bot bot, String itemId) {
+    return -1;
+  }
+
+  /**
+   * 读某个坐标的方块 id, 用于放置之后复核结果。
+   *
+   * @return 形如 minecraft:stone 的 id; 读不到(未加载的区块、区域线程不允许跨区)返回 null
+   */
+  default String blockAt(Bot bot, int x, int y, int z) {
+    return null;
+  }
+
+  /**
    * 把主手换成指定快捷栏槽位(0-8)上的物品。
    *
    * <p>返回 1 = 已换手, 0 = 该槽位是空的, -1 = 假人不在线或平台不支持。三态而不是布尔,

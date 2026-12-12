@@ -200,7 +200,7 @@ public final class Telemetry {
         log.warning(
             "当前已开启遥测功能，将在插件出现问题时将错误报告上报至插件作者。"
                 + "可能导致服务器日志被上传。如不想启用此功能，请修改配置项 telemetry.enabled 为 false");
-        log.info("遥测: 接收端 " + config.endpoint() + ", 可用 /fp telemetry preview 查看上报内容, /fp telemetry off 关闭");
+        log.info("遥测: 接收端 " + config.endpoint() + ", 可用 /bot telemetry preview 查看上报内容, /bot telemetry off 关闭");
       } else {
         log.info("遥测功能已关闭 (telemetry.enabled: false), 不会上报任何内容");
       }

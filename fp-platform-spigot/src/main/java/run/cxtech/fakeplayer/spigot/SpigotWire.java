@@ -74,6 +74,8 @@ public final class SpigotWire implements PluginWire {
     plugin.getLogger().info(report.toString());
 
     core = new FakePlayerCore(settings, scheduler, bridge, messages, plugin.getLogger());
+    core.policy(
+        new run.cxtech.fakeplayer.config.PermissionPolicy(SpigotConfig.permissions(plugin.getConfig())));
     SpigotExtras extras = new SpigotExtras(plugin, core);
     core.extras(extras);
     // 落盘: 假人的属性(皮肤、延迟、set 的开关)与每玩家默认配置都存到 data/ 下,
@@ -83,6 +85,8 @@ public final class SpigotWire implements PluginWire {
       core.scheduleRestore(100L);
     }
 
+    // 脚本目录: 命令只是编辑器, 源头始终是这里的 JSON 文件
+    core.scripts(new run.cxtech.fakeplayer.script.ScriptStore(new File(plugin.getDataFolder(), "scripts"), plugin.getLogger()));
     Commands.install(core);
 
     // 每假人设置菜单(箱子界面)与拾取拦截: 三个 Bukkit 系平台共用同一份界面层。
@@ -90,12 +94,12 @@ public final class SpigotWire implements PluginWire {
     plugin.getServer().getPluginManager().registerEvents(
         new run.cxtech.fakeplayer.ui.PickupGuard(core), plugin);
 
-    PluginCommand command = plugin.getCommand("fakeplayer");
+    PluginCommand command = plugin.getCommand("bot");
     if (command != null) {
       command.setExecutor((cmdSender, cmd, cmdLabel, cmdArgs) -> command(cmdSender, cmd, cmdLabel, cmdArgs));
       command.setTabCompleter((cmdSender, cmd, cmdAlias, cmdArgs) -> tab(cmdSender, cmd, cmdAlias, cmdArgs));
     } else {
-      plugin.getLogger().severe("plugin.yml 里缺少 fakeplayer 命令声明, 命令不可用");
+      plugin.getLogger().severe("plugin.yml 里缺少 bot 命令声明, 命令不可用");
     }
 
     // Spigot 只有主线程调度器; 频率固定 1 tick, 人数多时由核心层的全局预算顺延, 不会拉高 MSPT
