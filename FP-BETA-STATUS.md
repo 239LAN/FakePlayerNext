@@ -247,3 +247,14 @@
 - 官方编辑器 fpscript.cxmc.net 还没上线, 当前域名不解析, 所以 runid/saveid 只能验到「取失败/被关闭/ID 非法」这几条分支;
   真正的取脚本成功路径是用本地 HTTP 服务代演的。
 - Fabric 侧没有 reload, 改 scripts.properties 需要重启。
+
+## 2026-12-12 beta-3 发布
+
+- 提交 095fb744（Round 25），tag beta-3，Release id 479438971。
+- 三个产物：FakePlayerNext-bukkit-beta-3.jar 413458 字节 sha256 a9816328、FakePlayerNext-fabric-beta-3+1.21.1.jar 250048 sha256 dbe7be44、
+  FakePlayerNext-fabric-beta-3+26.3.jar 252240 sha256 f8a80b79。GitHub 侧的 digest 与本地逐一对上。
+- 上传踩到的两个坑，记下来省下次时间：
+  1. 资产上传接口现在只认 Content-Type: application/octet-stream 的原始体；用 application/java-archive 会被回
+     「Multipart form data required」，用 -F multipart 则会被整段存进去（体积多出两百多字节，内容其实带上了分隔头）。
+  2. 上传地址是 /releases/<id>/assets?name=<名字>，名字只能放在查询串里；塞进路径会被回「Bad Size」。
+- 本地 dist/r25 与 220 上的 /opt/fp/out/b3 内容一致；二进制从 220 拉回时走了 base64，直接 cat 会被链路改写。
