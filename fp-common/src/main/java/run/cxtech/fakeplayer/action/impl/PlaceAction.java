@@ -76,7 +76,7 @@ public final class PlaceAction implements Action {
       sink.done(bot, "place.failed", x, y, z);
       return false;
     }
-    sink.done(bot, "place.ok", x, y, z, after);
+    sink.done(bot, "place.ok", bot.name(), x, y, z, after);
     return false;
   }
 }
