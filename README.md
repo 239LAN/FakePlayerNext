@@ -1,6 +1,6 @@
 # FakePlayerNext
 
-作者：239LAN_　｜　版本：alpha-1.0.7　｜　许可：AGPL-3.0-only
+作者：239LAN_　｜　版本：beta-4　｜　许可：AGPL-3.0-only
 
 ---
 
@@ -39,6 +39,13 @@ FakePlayerNext 是面向 Minecraft 服务端的一款假人插件。假人由服
 身份与自动化：支持假人代玩家发言、代为执行任意命令。选定某一假人后，后续命令可省略名字，以
 -s 指代。
 
+放置方块：支持让假人把指定物品放到指定坐标，按原版逻辑判定可替换性、依托方块与手臂距离，并在
+下一 tick 复核方块是否真的改变。
+
+脚本：支持把一串动作写成脚本，由假人顺序执行，含等待、重复、循环与脚本间调用，失败策略可按步
+设定。脚本可在游戏内用命令逐步拼装，也可直接改文件；另可从任意 URL（默认关闭）或官方脚本编辑器
+按 ID（默认开启）取回。写法见仓库根目录的 FP-SCRIPT-GUIDE.md。
+
 单假人设置：每个假人各有一份独立设置，可分别控制实体碰撞、拾取物品、无敌状态、无限饱食、自动
 补货、自动钓鱼与模拟距离。设置以箱子界面呈现，点击即改，改动随即落盘；控制台或没有图形界面的
 场合改用文字清单。自动补货指热键栏中的工具耐久将尽或整叠物品用尽时，从背包换上一份同类物品；
@@ -56,9 +63,13 @@ Bukkit 系三个平台自 1.0.6 起合并为一份插件包：同一个 jar 同�
 启动时按运行期平台自动选择对应接线，插件包之间不再需要区分。
 
 - Paper：1.18.2、1.20.1、1.21.1、1.21.11、26.x（含 26.3、26.4、26.4.1）。
-- Spigot：1.21.1、1.21.11、26.x。
-- Folia：26.x 正式版与实验版（Lophine 等区域化派生同样适用）。
-- Fabric：26.4 / 26.4.1 一份独立模组，放进 mods 即可；1.21.1 的旧模组只保留在旧版本里，不再更新。
+- Spigot：1.21.1、1.21.11、26.x（含 26.3、26.4、26.4.1）。
+- Folia：26.3（正式版与实验版，Lophine 等区域化派生同样适用）；26.4 及以后要等上游发布，届时再适配。
+- Fabric：26.4 / 26.4.1 一份独立模组，放进 mods 即可。本项目只维护最新的一个 Minecraft 版本
+  （即这一份），1.21.1 的旧模组只留在旧版本发布里，不再更新。
+
+更新规则：旧版本保留、只修缺陷，功能更新只进最新版本（改动不大时会顺手回填旧档）。每个服务端
+版本原则上只有一份构建，不为旧版本另发分支。
 
 一份 jar 只支持其中一类服务端：Bukkit 合并包用于 Paper / Spigot / Folia，Fabric 模组用于 Fabric，
 不得混装。
@@ -79,38 +90,48 @@ Bukkit 系三个平台自 1.0.6 起合并为一份插件包：同一个 jar 同�
 
 ## 五、常用命令
 
-主命令为 /fakeplayer，亦可写作 /fp 或 /bot。
+主命令为 /bot，没有其他别名（旧的 /fp 与 /fakeplayer 已在 beta-1 删除）。
 
-/fp spawn 名字　　　　　创建一个假人
-/fp list　　　　　　　　列出全部假人
-/fp status 名字　　　　　查看血量、坐标、延迟等状态
-/fp attack 名字 目标　　　攻击目标
-/fp mine 名字 坐标　　　 挖掘方块
-/fp invsee 名字　　　　　查看背包
-/fp move 名字 方向 格数　 直线走一段
-/fp goto 名字 坐标　　　　寻路走到指定位置
-/fp ride 名字 实体　　　　骑乘指定实体（stop 表示下来）
-/fp skin 名字 玩家　　　　沿用某在线玩家的皮肤（亦可给纹理值，reset 恢复默认）
-/fp setping 名字 毫秒　　 伪造延迟（off 恢复真实值）
-/fp menu 名字　　　　　　 打开该假人的设置菜单（控制台输出文字清单）
-/fp set 名字 属性 值　　　修改运行期属性（无敌、碰撞、发光、隐身、飞行、拾取、饱食、补货、钓鱼、
+/bot spawn 名字　　　　　创建一个假人
+/bot list　　　　　　　　列出全部假人
+/bot status 名字　　　　　查看血量、坐标、延迟等状态
+/bot attack 名字 目标　　　攻击目标
+/bot mine 名字 坐标　　　 挖掘方块
+/bot place 名字 坐标 物品　在指定坐标放置方块
+/bot invsee 名字　　　　　查看背包
+/bot move 名字 方向 格数　 直线走一段
+/bot goto 名字 坐标　　　　寻路走到指定位置
+/bot ride 名字 实体　　　　骑乘指定实体（stop 表示下来）
+/bot skin 名字 玩家　　　　沿用某在线玩家的皮肤（亦可给纹理值，reset 恢复默认）
+/bot setping 名字 毫秒　　 伪造延迟（off 恢复真实值）
+/bot menu 名字　　　　　　 打开该假人的设置菜单（控制台输出文字清单）
+/bot set 名字 属性 值　　　修改运行期属性（无敌、碰撞、发光、隐身、飞行、拾取、饱食、补货、钓鱼、
 　　　　　　　　　　　　　模拟距离、速度；list 查看当前值）
-/fp config [玩家]　　　　 查看玩家的假人默认配置（set 键 值 修改，reset 清空）
-/fp sleep 名字　　　　　　就近使用床铺入睡
-/fp kickall　　　　　　　 清空全部假人
-/fp tps　　　　　　　　　 查看服务器 TPS
+/bot config [玩家]　　　　 查看玩家的假人默认配置（set 键 值 修改，reset 清空）
+/bot run 名字 脚本名　　　 让假人执行脚本
+/bot script ...　　　　　　脚本的增删改查与执行控制（见 FP-SCRIPT-GUIDE.md）
+/bot sleep 名字　　　　　　就近使用床铺入睡
+/bot kickall　　　　　　　 清空全部假人
+/bot tps　　　　　　　　　 查看服务器 TPS
+/bot telemetry ...　　　　 查看或开关错误报告
 
-完整清单请以 /bot help 的输出为准。
+完整清单请以 /bot help 的输出为准；脚本的写法与全部子命令见仓库根目录的 FP-SCRIPT-GUIDE.md。
 
 ## 六、权限
 
-权限节点统一为 fakeplayer.command.命令名，与命令一一对应。默认仅管理员可用的权限包括创建、
-下线、改名、攻击、挖掘、背包相关与清空等；普通玩家默认可用的仅为查看类命令，即列表、状态、
-距离排序与版本查询。错误报告的开关与查看同样仅管理员可用（fakeplayer.command.telemetry）。
+权限节点统一为 fakeplayer.command.命令名，与命令一一对应；Fabric 上没有权限节点，改用 OP 等级
+（2 级）。另有一层三档准入（all / admin / deny），在 config.yml 的 permissions 段按命令或
+「命令 子命令」配置，判定顺序固定为先 deny、再 all、最后才落到平台权限；写成 deny 的条目管理员
+也不能用。
+
+默认全开的命令为 spawn、kick、list、status、distance、tps、version，以及只读的脚本子命令
+（script get、show、list、validate）；踢别人创建的假人由 kick-others 单独控制，默认仅管理员。
+其余命令（攻击、挖掘、背包、清空、代执行命令与全部脚本写操作等）默认仅管理员可用。错误报告的
+开关与查看同样仅管理员可用（fakeplayer.command.telemetry）。
 
 ## 七、注意事项与已知限制
 
-第一，本版本处于 alpha 阶段，接口与命令行为仍可能调整。重要服务端请先在测试环境验证。
+第一，本版本处于 beta 阶段，接口与命令行为仍可能调整。重要服务端请先在测试环境验证。
 
 第二，两类包互不通用：Paper / Spigot / Folia 合在同一个 Bukkit 合并包里，Fabric 单独一份模组，
 选错平台会在启动时直接报错，不会静默失效。
@@ -151,8 +172,8 @@ restore-on-start 改为 false。注意：自旧版本升级时，原有 config.y
 服务器地址与名称、MOTD、世界名与坐标、文件路径（只保留文件名）、已装插件列表、配置内容。发送前
 会对每个字段做二次清洗并自检，未通过的报告整条丢弃。
 
-关闭方式有三种：把 config.yml 的 telemetry.enabled 改为 false 并重启；运行中执行 /fp telemetry off；
-或删掉该段回落到默认值（默认开启）。查看将发送什么可执行 /fp telemetry preview，它打印的是真实
+关闭方式有三种：把 config.yml 的 telemetry.enabled 改为 false 并重启；运行中执行 /bot telemetry off；
+或删掉该段回落到默认值（默认开启）。查看将发送什么可执行 /bot telemetry preview，它打印的是真实
 组装路径上生成的内容，只是不发送；每次真正发出的报告，插件目录 data/telemetry/reports 下都留有
 一份同样的副本，可随时核对。同一问题在一个版本上只报一次，后续只累计次数并在关服时汇总；每台
 服务端每小时最多三条、每次会话最多二十条。Fabric 版对应 config/fakeplayernext/telemetry.properties，
@@ -264,7 +285,8 @@ mc12111 覆盖 [1.21.11, 1.26)，mojmap 覆盖 26 及以上。区间内中间版
 两个 Fabric 模块各用一套 Loom，不能在同一次配置里共存。settings.gradle.kts 里做了判断：Gradle 低于
 9.9 时跳过 fabric26 并打印一行提示，其余模块照常构建；要出 26.3 的包，用 Gradle 9.9 以上跑一次即可。
 
-产物位于各模块 build/libs 目录下，命名形如 FakePlayerNext-paper-alpha-1.0.5.jar。
+产物位于各模块 build/libs 目录下。发布用的两个文件名是 FakePlayerNext-bukkit-beta-4.jar
+（Bukkit 合并包）与 FakePlayerNext-fabric-beta-4+26.4.1.jar（Fabric 模组）。
 
 ## 四、配置文件
 
@@ -292,10 +314,11 @@ mc12111 覆盖 [1.21.11, 1.26)，mojmap 覆盖 26 及以上。区间内中间版
 
 ## 五、命令与权限节点
 
-权限节点统一为 fakeplayer.command.命令名。默认对所有玩家开放（default: true）的为 list、status、
-distance、tps、version；其余默认仅管理员可用。spawn 的权限节点另带子节点 create，以兼容旧配置。
+权限节点统一为 fakeplayer.command.命令名，默认全开的为 list、status、distance、tps、version；
+权限节点之上还有 permissions 段的三档准入（见第一部分第六章），节点判定只对 admin 档生效。
+spawn 的权限节点另带子节点 create，以兼容旧配置。
 
-命令入口共四十七个，按功能分组如下。其中 telemetry 用于查看与开关错误报告：status 查看状态与
+命令入口共五十四个，按功能分组如下。其中 telemetry 用于查看与开关错误报告：status 查看状态与
 计数，on / off 在本次运行内开关，preview 打印将要发送的内容，send 手工上报一句话，test 走完整链路
 发一条自检报告。
 
@@ -310,6 +333,9 @@ distance、tps、version；其余默认仅管理员可用。spawn 的权限节�
 - 运行期属性与默认配置：set、config。
 - 设置菜单：menu（别名 settings、gui）。
 - 语言：lang。
+- 放置：place（在指定坐标放置方块）。
+- 脚本：run、script（含 new / create / add / insert / set / remove / show / get / validate / list /
+  reload / delete / stop / saveurl / saveid 等子命令）、runurl、runid，写法见 FP-SCRIPT-GUIDE.md。
 
 其中 tick 用于暂停或恢复单个假人的推理与动作调度（tick off 后假人仍在线，但不消耗动作预算）；
 autosleep 依赖平台提供世界时间读取能力，读取失败时返回不支持。
@@ -334,8 +360,9 @@ skin 的第二个参数若为在线玩家名，则沿用该玩家的皮肤属性
 setping 将连接上的延迟字段改为给定毫秒数（0 至 3000），并将新的延迟推送给在场客户端；核心层
 每 500 毫秒写回一次，以避免被服务端重算覆盖。off 表示停止伪造。
 
-set 的属性名固定为 invincible、collide、glow、invisible、fly、speed 六项，值取 on 或 off，speed
-取 0.05 至 1.0（原版步行为 0.2）。set 名字 list 列出当前六项取值。
+set 名字 list 列出全部键的当前取值与取值范围；各键的取值规则见上段。place 的最后一个参数是物品
+ID，目标坐标须有可依托方块且在 4.5 格手臂距离内，结果按下一 tick 回读分四种：place.ok（方块已变）、
+rejected（不可放置）、failed（调用返回但方块没变）、unverified（读不回来，不谎报成功）。
 
 config 的键为 autosleep、tick、invincible、invisible、speed，作用于该玩家此后新建或重生的假人，
 不回溯修改已在运行的假人；不带参数时查询自身配置。
@@ -387,9 +414,9 @@ NmsVariant 为变体接口，仅使用 JDK 类型（Host、Scheduler、BotBridge
 
 ## 九、验证状态
 
-已完成真实服务端验证的组合：Paper 1.18.2-388、1.20.1-196、1.21.1-133、1.21.11-132、26.3-273；
-Spigot 1.21.1、1.21.11、26.x；Folia 26.3-30（正式版）与 26.3-6（实验版），含六人与二十人并发
-及 kickall 清零。
+已完成真实服务端验证的组合：Paper 1.18.2-388、1.20.1-196、1.21.1-133、1.21.11-132、26.3-273、
+26.4-71、26.4.1-90；Spigot 1.21.1、1.21.11、26.3、26.4-4678、26.4.1-4680；Folia 26.3-30（正式版）
+与 26.3-6（实验版），含六人与二十人并发及 kickall 清零；Fabric 26.3、26.4 与 26.4.1（loader 0.20.1）。
 
 上述基础验证覆盖创建、列出、挖掘、攻击、下线等主链路。第十轮之后新增的功能（状态查询、墓碑
 复活、背包与丢弃、姿态、选中、自动睡醒、语言切换、TPS）已于 Paper 26.3、Spigot 26.3、Folia 26.3
@@ -473,7 +500,7 @@ kick、list，以及开服按存档还原），通过。
 ### Fabric 平台
 
 新增 fabric/ 独立模块：Loom 构建、官方 Mojang 映射，目标 Minecraft 1.21.1、Java 21，产物
-FakePlayerNext-fabric-alpha-1.0.5.jar 把公共层一并打进 jar，直接放进 mods 即可，不依赖任何 Bukkit 兼容层。
+FakePlayerNext-fabric-<版本>+1.21.1.jar（当时为 alpha-1.0.5；1.21.1 支线自 beta-4 起停发）把公共层一并打进 jar，直接放进 mods 即可，不依赖任何 Bukkit 兼容层。
 Fabric 上没有 Bukkit 那一层，因此命令改走 Brigadier（/bot 与 /fakeplayer，需 2 级权限），但命令解析、
 别名与文案仍复用公共层的 CommandDispatcher，两个平台只维护一份规则；生命周期由
 MinecraftServer#loadLevel 结束后的 Mixin 回调接线，每 tick 驱动一次；假人的连接是一个占位实现
@@ -491,8 +518,8 @@ list 归零、实体不再存在）。过程中曾出现「攻击与挖掘无效
 
 ### Fabric 26.3
 
-fabric26/ 是独立的第二个 Fabric 模块，目标 Minecraft 26.3、Java 25，产物
-FakePlayerNext-fabric26-alpha-1.0.5.jar 同样是自包含模组。之所以另开模块而不是在原模块里加分支：
+fabric26/ 是独立的第二个 Fabric 模块，目标 Minecraft 26.4.1（同时接受 26.4）、Java 25，产物
+FakePlayerNext-fabric-<版本>+26.4.1.jar 同样是自包含模组。之所以另开模块而不是在原模块里加分支：
 Loom 一个工程只能锁定一个 Minecraft 版本，而 26.x 的类名与 1.21.x 不是同一套。26.3 起官方 jar 不再
 混淆，Mojang 也不再提供 mappings、Fabric 侧没有 yarn、intermediary 版本号为 0.0.0，因此这一支喂一份
 空的 tiny 当 identity 映射：类名原样保留，编译期与运行期同名，Mixin 不需要 remap。构建用 Loom 1.20.1
@@ -535,8 +562,8 @@ systemd 常驻，监听 7801）。客户端侧在 Paper 1.21.11、Paper 1.18.2�
 现改为只取两个标量并让「被拦下」至少打一行 WARNING；开服阶段的区块加载被当成慢 tick 上报，改为前
 200 tick 不报；Fabric 上 status 的两行在 RCON 下粘连，改成一行。
 
-尚未覆盖：26.3 上其余四十余条命令未逐条回归；图形设置菜单仍是文字回落；26.4 的接口差异未验证；
-错误报告的接收端目前是明文 HTTP（载荷不含机密，但链路上可被读取与伪造），尚未做 TLS 与来源鉴权；
+尚未覆盖：26.3 上其余四十余条命令未逐条回归；图形设置菜单仍是文字回落；Fabric 上模拟距离与碰撞
+开关按原版能力如实回「不支持」；错误报告的接收端目前是明文 HTTP（载荷不含机密，但链路上可被读取与伪造），尚未做 TLS 与来源鉴权；
 接收端只把超过阈值的指纹写入 alerts.log，尚未接告警推送；玩家名打码只在假人名上实测过，测试环境没有
 真实客户端，在线玩家名那条路径仅做了代码核对。
 
@@ -546,5 +573,32 @@ systemd 常驻，监听 7801）。客户端侧在 Paper 1.21.11、Paper 1.18.2�
 控制台日志与 list、status 轮询为准。
 
 其他已知技术债：Folia 上的背包读取为跨区域访问，需改为回调式实现；中间版本缺少符号自检与验证
-状态标注；并发与长时间存活压测尚不完整；Fabric 模组目前只完成基础链路与开关类命令，其余命令与图形菜单
-仍未迁移。
+状态标注；并发与长时间存活压测尚不完整；Fabric 上图形设置菜单回落为文字清单。
+
+### beta 轮（Round 23 至 26）
+
+第二十三轮（beta-1）把根命令收窄为 /bot，删掉 /fp 与 /fakeplayer 两个别名，并重构权限模型：
+config.yml 新增 permissions 段，按命令或「命令 子命令」给 all / admin / deny 三档，判定顺序为
+deny、all、平台权限；默认全开的是 spawn、kick、list、status、distance、tps、version 与只读的脚本
+子命令，踢他人假人由 kick-others 单独控制。同轮新增 place（放置方块）与脚本引擎（JSON 步骤、
+等待、重复、容器与 call、展开步数上限 5000、环检测、校验与执行控制）。Paper 1.21.11 上实测：
+/bot 全子命令可用，/fp 与 /fakeplayer 报未知命令，三档准入与 kick 归属生效；place 的 ok、rejected、
+failed、unverified 四种结果分别验过；脚本的建、改、查、校验、截断报错、30 轮容器与环检测均通过，
+异常日志 0 行；其余八档随后由十一档冒烟补齐（加载、版本、建人与停止执行正常）。
+
+第二十四轮（beta-2）修掉 place.ok 文案参数错位（把坐标当成了假人名）。第二十五轮（beta-3）新增
+远程脚本：任意 URL 默认关闭、官方脚本 ID 默认开启，取回的内容与本地脚本走同一套完整校验。
+Paper 1.21.11 上验了默认关闭、拦回环与内网、放行内网后取回落盘、560KB 触发体积上限、404 与 ftp
+报错、runurl 执行成功；另在 Paper 1.18.2、Spigot 1.21.11、Folia 26.3、Fabric 26.3 四档确认加载与
+默认开关正常。RCON 发起的异步回话会丢属既有已知限制；官方编辑器 fpscript.cxmc.net 尚未上线，
+成功的脚本 ID 路径用本地 HTTP 服务代演。
+
+第二十六轮（beta-4）把 Paper、Spigot 两个 26.x 变体与 Fabric 模组迁到 26.4.1。Paper 侧换用
+26.4.1 的 dev bundle、Spigot 侧对着 Spigot 26.4.1 重新编译，两边代码 0 改动；26.x 变体按 >=26
+的版本区间匹配，同一份 Bukkit 包在 26.3 上照常工作。Fabric 26.4 重写了命令系统，踩到三处：
+Commands 在构造时就用当时的命令树建好解析结构，之后注册的节点虽在却永远匹配不上；参数类型必须
+是 SerializableArgument（Brigadier 的 greedyString 会让建树直接抛异常）；节点权限谓词必须是
+PermissionProviderCheck。为此新增 CommandsMixin，在 Commands 构造时挂钩，并把 /bot 的命令挂进
+解析树。实测：Paper 26.4.1-90、Spigot 26.4.1-4680、Fabric 26.4.1 与 Fabric 26.4（loader 0.20.1）
+全部通过冒烟，异常日志 0 行；同一份 Bukkit 包在 Paper 26.3-273 与 Spigot 26.3 的回归亦通过。
+Folia 保持 26.3 不变（上游尚未发布 26.4）；Fabric 1.21.1 模组自 beta-4 起停发，只留在旧版本发布里。

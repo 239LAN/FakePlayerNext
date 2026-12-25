@@ -1,6 +1,6 @@
 # FakePlayerNext
 
-Author: 239LAN_ | Version: alpha-1.0.7 | License: AGPL-3.0-only
+Author: 239LAN_ | Version: beta-4 | License: AGPL-3.0-only
 
 ---
 
@@ -46,6 +46,16 @@ waking, in which case the bot goes to bed and rises according to world time.
 Identity and automation: speak on behalf of the owner and execute arbitrary commands on the owner's
 behalf. Once a bot has been selected, subsequent commands may omit the name and use -s instead.
 
+Block placement: a bot can place a given item at given coordinates, following the vanilla rules for
+replaceability, a supporting block and arm reach, and re-reads the block on the next tick to confirm
+the change actually happened.
+
+Scripts: a sequence of actions can be written as a script and executed step by step by a bot, with
+waits, repeats, loops and calls between scripts, and a per-step failure policy. Scripts can be built
+command by command in game or edited directly in a file; they can also be fetched from an arbitrary
+URL (off by default) or from the official script editor by ID (on by default). See FP-SCRIPT-GUIDE.md
+in the repository root.
+
 Per-bot settings: every bot has its own set of switches governing entity collision, item pickup,
 invulnerability, endless food, automatic restocking, automatic fishing and simulation distance. The
 settings are presented as a chest menu; a click applies the change and writes it to the store at once.
@@ -70,10 +80,15 @@ and Folia at once and picks the matching wiring at startup, so there is no longe
 platform.
 
 - Paper: 1.18.2, 1.20.1, 1.21.1, 1.21.11 and 26.x (including 26.3, 26.4 and 26.4.1).
-- Spigot: 1.21.1, 1.21.11 and 26.x.
-- Folia: 26.x, both the stable and the experimental builds (Lophine and other regionised forks included).
-- Fabric: a single self-contained mod jar for 26.4 / 26.4.1; the older 1.21.1 mod is kept in earlier releases
-  only and is no longer updated.
+- Spigot: 1.21.1, 1.21.11 and 26.x (including 26.3, 26.4 and 26.4.1).
+- Folia: 26.3, both the stable and the experimental builds (Lophine and other regionised forks
+  included); 26.4 and later will be adapted once upstream ships them.
+- Fabric: a single self-contained mod jar for 26.4 / 26.4.1. Only the latest Minecraft version is
+  maintained (this one); the older 1.21.1 mod stays in earlier releases and is no longer updated.
+
+Update policy: old versions are kept and receive bug fixes only; feature work goes into the latest
+version, and is back-ported only when that is cheap to do. Each server version therefore has a single
+build, and no separate branch is cut for older ones.
 
 The merged jar only covers Bukkit-family servers; the Fabric mod only covers Fabric. Do not mix them.
 
@@ -93,41 +108,53 @@ startup. After editing, run /bot reload for the changes to take effect; a restar
 
 ## 5. Common Commands
 
-The main command is /fakeplayer, which may also be written as /fp or /bot.
+The main command is /bot; there are no other aliases (the old /fp and /fakeplayer were removed in
+beta-1).
 
-/fp spawn <name>            Create a bot
-/fp list                    List all bots
-/fp status <name>           Show health, coordinates, latency and similar state
-/fp attack <name> <target>  Attack the target
-/fp mine <name> <coords>    Mine a block
-/fp invsee <name>           View the inventory
-/fp move <name> <dir> <n>   Walk in a straight line
-/fp goto <name> <coords>    Pathfind to the given position
-/fp ride <name> <entity>    Ride the given entity (stop to dismount)
-/fp skin <name> <player>    Copy the skin of an online player (a texture value is also accepted;
+/bot spawn <name>            Create a bot
+/bot list                    List all bots
+/bot status <name>           Show health, coordinates, latency and similar state
+/bot attack <name> <target>  Attack the target
+/bot mine <name> <coords>    Mine a block
+/bot place <name> <coords> <item>  Place a block at the given coordinates
+/bot invsee <name>           View the inventory
+/bot move <name> <dir> <n>   Walk in a straight line
+/bot goto <name> <coords>    Pathfind to the given position
+/bot ride <name> <entity>    Ride the given entity (stop to dismount)
+/bot skin <name> <player>    Copy the skin of an online player (a texture value is also accepted;
                             reset restores the default)
-/fp setping <name> <ms>     Spoof latency (off restores the real value)
-/fp menu <name>              Open the settings menu of a bot (the console prints a plain list)
-/fp set <name> <key> <val>  Change a runtime property (invincible, collide, glow, invisible, fly,
+/bot setping <name> <ms>     Spoof latency (off restores the real value)
+/bot menu <name>              Open the settings menu of a bot (the console prints a plain list)
+/bot set <name> <key> <val>  Change a runtime property (invincible, collide, glow, invisible, fly,
                             pickup, food, restock, fish, simdistance, speed; list shows current values)
-/fp config [player]         Show a player's bot defaults (set <key> <value> to change, reset to clear)
-/fp sleep <name>            Sleep in the nearest bed
-/fp kickall                 Remove all bots
-/fp tps                     Show server TPS
+/bot config [player]         Show a player's bot defaults (set <key> <value> to change, reset to clear)
+/bot run <name> <script>     Run a script on a bot
+/bot script ...              Create, edit, inspect and control scripts (see FP-SCRIPT-GUIDE.md)
+/bot sleep <name>            Sleep in the nearest bed
+/bot kickall                 Remove all bots
+/bot tps                     Show server TPS
+/bot telemetry ...           Inspect or toggle error reporting
 
-The complete list is defined by the output of /bot help.
+The complete list is defined by the output of /bot help; script syntax and all subcommands are in
+FP-SCRIPT-GUIDE.md.
 
 ## 6. Permissions
 
 Permission nodes follow the pattern fakeplayer.command.<command> and correspond one-to-one with the
-commands. Nodes restricted to administrators by default include creation, disconnection, renaming,
-attacking, mining, inventory operations and bulk removal. Nodes available to ordinary players by
-default are the read-only commands only, namely listing, status, distance ordering and the version
-query.
+commands; Fabric has no permission nodes and uses OP level 2 instead. Above the nodes sits a three-tier
+admission policy (all / admin / deny), set per command or per "command subcommand" in the permissions
+section of config.yml. The order is fixed: deny first, then all, then platform permission, so an entry
+written as deny cannot be bypassed even by an administrator.
+
+Commands open by default are spawn, kick, list, status, distance, tps, version and the read-only
+script subcommands (script get, show, list, validate); kicking someone else's bot is governed separately
+by kick-others and is administrator-only by default. All other commands (attack, mine, inventory,
+clearing, command execution and every script write) are administrator-only by default. Error reporting
+is likewise administrator-only (fakeplayer.command.telemetry).
 
 ## 7. Cautions and Known Limitations
 
-First, this is an alpha release; interfaces and command behaviour may still change. Servers of
+First, this is a beta release; interfaces and command behaviour may still change. Servers of
 importance should be validated in a test environment first.
 
 Second, the two packages are not interchangeable: Paper, Spigot and Folia share one merged Bukkit jar,
@@ -189,8 +216,8 @@ file name is kept), the installed plugin list, or configuration contents. Every 
 second time and self-checked before sending; a report that fails the check is dropped whole.
 
 There are three ways to disable it: set telemetry.enabled to false in config.yml and restart; run
-/fp telemetry off at runtime; or remove the section and fall back to the default (enabled). To see
-exactly what would be sent, run /fp telemetry preview, which prints content produced by the real
+/bot telemetry off at runtime; or remove the section and fall back to the default (enabled). To see
+exactly what would be sent, run /bot telemetry preview, which prints content produced by the real
 assembly path without sending it. Every report that is actually sent also leaves an identical copy
 under data/telemetry/reports for auditing. A given problem is reported once per version, later
 occurrences are only counted and summarised at shutdown; each server sends at most three per hour and
@@ -308,8 +335,9 @@ Build commands (module level):
     gradle --no-daemon --console=plain :guard :fp-common:build
     gradle --no-daemon --console=plain :fp-platform-paper:build :fp-platform-spigot:build :fp-platform-folia:build
 
-Artifacts are written to each module's build/libs directory, named for example
-FakePlayerNext-paper-alpha-1.0.3.jar.
+Artifacts are written to each module's build/libs directory. The two released files are named
+FakePlayerNext-bukkit-beta-4.jar (merged Bukkit jar) and FakePlayerNext-fabric-beta-4+26.4.1.jar
+(Fabric mod).
 
 ## 4. Configuration
 
@@ -345,12 +373,12 @@ versions so that existing configurations remain usable.
 
 ## 5. Commands and Permission Nodes
 
-Permission nodes follow the pattern fakeplayer.command.<command>. Those open to all players by default
-(default: true) are list, status, distance, tps and version; the remainder are administrator-only by
-default. The spawn node additionally carries a create child node for compatibility with older
-configurations.
+Permission nodes follow the pattern fakeplayer.command.<command>; list, status, distance, tps and
+version are open by default. The three-tier admission policy in the permissions section (see Part I,
+chapter 6) sits above the nodes and only gates the admin tier. The spawn node additionally carries a
+create child node for compatibility with older configurations.
 
-There are forty-five command entry points, grouped by function below.
+There are fifty-four command entry points, grouped by function below.
 
 - Creation and disconnection: spawn (aliases create, add), kick (aliases delete, del, remove), kickall,
   kill, killall, respawn, rename, select (alias selection).
@@ -363,6 +391,9 @@ There are forty-five command entry points, grouped by function below.
 - Runtime properties and defaults: set, config.
 - Settings menu: menu (aliases settings, gui).
 - Localisation: lang.
+- Placement: place (place a block at the given coordinates).
+- Scripts: run, script (subcommands new / create / add / insert / set / remove / show / get / validate /
+  list / reload / delete / stop / saveurl / saveid), runurl, runid; see FP-SCRIPT-GUIDE.md.
 
 The tick command pauses or resumes the reasoning and action scheduling of a single bot; with tick off
 the bot remains online but consumes no action budget. autosleep depends on the platform exposing world
@@ -460,8 +491,9 @@ net.minecraft symbols, so adding a version tier requires only a new module and a
 ## 9. Verification Status
 
 The following combinations have been verified on real servers: Paper 1.18.2-388, 1.20.1-196, 1.21.1-133,
-1.21.11-132 and 26.3-273; Spigot 1.21.1, 1.21.11 and 26.x; Folia 26.3-30 (stable) and 26.3-6
-(experimental), including concurrency at six and twenty bots and a kickall reset to zero.
+1.21.11-132, 26.3-273, 26.4-71 and 26.4.1-90; Spigot 1.21.1, 1.21.11, 26.3, 26.4-4678 and 26.4.1-4680;
+Folia 26.3-30 (stable) and 26.3-6 (experimental), including concurrency at six and twenty bots and a
+kickall reset to zero; Fabric 26.3, 26.4 and 26.4.1 (loader 0.20.1).
 
 The baseline verification above covers the main paths of creation, listing, mining, attacking and
 disconnection. Features added after round ten (status queries, tombstone revival, inventory and item
@@ -550,5 +582,44 @@ TPS sampling and store-based restore after a restart, all with zero exception li
 
 Other known technical debt: inventory reads on Folia are cross-region accesses and require a
 callback-based implementation; intermediate versions lack symbol self-checks and verification-status
-annotations; concurrency and long-running stress testing remain incomplete; both Fabric modules currently cover the core paths and the
-switch commands, with the chest GUI menu and the remaining commands not yet ported.
+annotations; concurrency and long-running stress testing remain incomplete; on Fabric the settings menu
+falls back to a text list, and simulation distance and the collision switch report "unsupported"
+exactly as vanilla servers cannot provide them.
+
+### Beta rounds (Rounds 23 to 26)
+
+Round 23 (beta-1) narrowed the root command to /bot and dropped the /fp and /fakeplayer aliases, and
+reworked the permission model: config.yml gained a permissions section giving every command or
+"command subcommand" one of three tiers (all / admin / deny), decided in the order deny, all, platform
+permission. Open by default are spawn, kick, list, status, distance, tps, version and the read-only
+script subcommands; kicking someone else's bot is controlled separately by kick-others. The same round
+added place (block placement) and the script engine (JSON steps, waits, repeats, containers and call, a
+5000-step expansion cap, cycle detection, validation and execution control). On Paper 1.21.11: every
+/bot subcommand worked, /fp and /fakeplayer reported unknown commands, the three tiers and the kick
+ownership rule held; the four place outcomes (ok, rejected, failed, unverified) were each exercised;
+script creation, editing, inspection, validation, truncation errors, 30-round containers and cycle
+detection all passed with zero exception lines. The remaining eight tiers were covered by an eleven-tier
+smoke run (load, version, create and stop all normal) in the following round.
+
+Round 24 (beta-2) fixed the misaligned arguments in the place.ok message (coordinates were shown where
+the bot name belonged). Round 25 (beta-3) added remote scripts: an arbitrary URL is off by default,
+the official script ID is on by default, and fetched content passes the same full validation as a local
+script. On Paper 1.21.11 it was checked that the default is off, that loopback and private addresses
+are blocked, that content is fetched and stored once private access is allowed, that 560 KB trips the
+size cap, that 404 and ftp are reported, and that runurl executes. Paper 1.18.2, Spigot 1.21.11,
+Folia 26.3 and Fabric 26.3 confirmed loading and default switches. Asynchronous replies to RCON
+issuers are lost, a known pre-existing limitation; the official editor fpscript.cxmc.net is not online
+yet, so the successful ID path was acted out with a local HTTP server.
+
+Round 26 (beta-4) moved the Paper and Spigot 26.x variants and the Fabric mod to 26.4.1. On Paper the
+dev bundle moved to 26.4.1 and on Spigot the code was compiled against Spigot 26.4.1, with zero code
+changes on either side; the 26.x variants match on a >= 26 version range, so the same Bukkit jar keeps
+working on 26.3. Fabric 26.4 rewrote the command system, which brought three pitfalls: Commands builds
+its parse structure from the command tree at construction time, so nodes registered later exist but can
+never match; argument types must be SerializableArgument (Brigadier's greedyString makes tree building
+throw); and a node permission predicate must be a PermissionProviderCheck. A CommandsMixin was added to
+hook Commands at construction and register the /bot commands into the parse tree. Smoke runs passed on
+Paper 26.4.1-90, Spigot 26.4.1-4680, Fabric 26.4.1 and Fabric 26.4 (loader 0.20.1) with zero exception
+lines, and the same Bukkit jar also passed regression on Paper 26.3-273 and Spigot 26.3. Folia stays on
+26.3 (upstream has not shipped 26.4); the Fabric 1.21.1 mod has not been published since beta-4 and
+remains only in earlier releases.
