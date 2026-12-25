@@ -274,3 +274,17 @@
   Fabric 26.4 实测通过。
 - 更新规则（2026-12-25 用户定）：旧版本保留、只修缺陷，功能更新只进最新版本；Fabric 只维护最新版
   （1.21.1 模组自 beta-4 起停发，停在 beta-3）；每个服务端只留一个构建。
+
+## 2026-12-25 alpha 改构建序号与 Modrinth 重排（Round 26d）
+
+- GitHub：8 个 alpha Release 的标签、标题、附件名与正文里的版本号引用改为构建序号
+  alpha-1 … alpha-8（原 alpha-1.0.0、v1.0.1、v1.0.2、alpha-1.0.3 … alpha-1.0.7），标签仍指原来的提交；
+  附件逐个按本地 dist 的 sha256 核对后重传，字节未改。beta-2 正文里 alpha-1.0.5 的引用同步改为 alpha-6。
+- Modrinth：36 条版本先全部删除，再按 alpha-1→alpha-8、beta-1→beta-4 的顺序重传，每个构建三条
+  （Paper / Spigot / Folia），版本名改用短横线（如 alpha-1-Paper），附件名改为构建号
+  （FakePlayerNext-paper-alpha-1.jar 等）。游戏版本范围不变：Paper 五档、Spigot 三档、Folia 只 26.3，
+  beta-4 另含 26.4 与 26.4.1。
+- Modrinth 项目文案：简介与正文重写，英文在前中文在后；已测试范围、版本号与更新规则、GitHub Releases
+  提示三处更新，首段中英能力项对齐。
+- 踩坑：GitHub 改 release 的 tag_name 会把新标签建在 target_commitish 上（记录的是 main），不是原标签的提交；
+  要还原得用本地仓库的标签重新推 refs/tags。Modrinth 删到只剩一条会被审核校验拦住，先传新的再删旧的。
