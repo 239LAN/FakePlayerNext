@@ -5,15 +5,15 @@
  */
 package run.cxtech.fakeplayer.fabric26;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
-import com.mojang.brigadier.tree.CommandNode;
 import java.io.File;
 import java.util.Arrays;
 import java.util.logging.Logger;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.server.MinecraftServer;
 import run.cxtech.fakeplayer.api.Actor;
 import run.cxtech.fakeplayer.command.CommandSpec;
@@ -33,6 +33,14 @@ public final class FabricRuntime {
 
   private static final Logger LOG = Logger.getLogger("FakePlayerNext");
   private static FakePlayerCore core;
+
+  /**
+   * Commands 实例 → 它的 dispatcher。26.4 起 Commands 不再保存 dispatcher, 只能由
+   * {@code CommandsMixin} 在构造时截下来, 按实例记在这里。
+   */
+  private static final java.util.Map<Object, CommandDispatcher<CommandSourceStack>> DISPATCHERS =
+      new java.util.IdentityHashMap<>();
+
   private static FabricScheduler scheduler;
   private static Messages messages;
 
@@ -80,12 +88,18 @@ public final class FabricRuntime {
           new run.cxtech.fakeplayer.script.ScriptStore(new java.io.File(host.dataFolder(), "scripts"), LOG));
       core.remote(FabricScripts.load(new java.io.File(host.dataFolder()), LOG));
       run.cxtech.fakeplayer.command.Commands.install(core);
-      register(server);
 
       if (core.storedCount() > 0) {
         core.scheduleRestore(100L);
       }
-      LOG.info("FakePlayerNext 已挂到 Fabric 服务端 (26.3), 命令 /bot");
+      CommandDispatcher<CommandSourceStack> dispatcher;
+      synchronized (DISPATCHERS) {
+        dispatcher = DISPATCHERS.get(server.getCommands());
+      }
+      if (dispatcher == null || dispatcher.getRoot().getChild("bot") == null) {
+        LOG.warning("FakePlayerNext 没能把 /bot 挂进服务端命令表, 该命令将不可用");
+      }
+      LOG.info("FakePlayerNext 已挂到 Fabric 服务端 (26.4.1), 命令 /bot");
     } catch (Throwable broken) {
       LOG.log(java.util.logging.Level.SEVERE, "FakePlayerNext 初始化失败, 不会启用", broken);
       run.cxtech.fakeplayer.telemetry.Telemetry.get().capture("fabric-start", null, broken);
@@ -117,27 +131,42 @@ public final class FabricRuntime {
   }
 
   /**
-   * 注册 /bot 与 /fakeplayer。
+   * Commands 构造时被 {@code CommandsMixin} 回调: 记下这一份 dispatcher, 并立刻把 /bot 挂进去。
    *
-   * <p>只挂一个贪婪字符串参数: 分发、别名、权限、用法提示全在公共层的 CommandDispatcher 里,
+   * <p>必须在这里挂, 不能等服务端起来再挂: 26.4 起 Commands 构造完就用当时的命令树
+   * 建好 ParseBox / SuggestionBox, 之后再往 dispatcher 里加的节点不会出现在解析树里 ——
+   * 命令"注册成功了"却永远匹配不上。所以挂载时机只能是构造里 Consumer 跑完之后、ParseBox 建好之前。
+   *
+   * <p>顺带覆盖 /reload —— 重载会重建 Commands 与 dispatcher, 截到新的那一份就再挂一次 /bot。
+   */
+  public static void onDispatcher(Object commands, CommandDispatcher<CommandSourceStack> dispatcher) {
+    synchronized (DISPATCHERS) {
+      DISPATCHERS.put(commands, dispatcher);
+    }
+    registerInto(dispatcher);
+  }
+
+  /**
+   * 只挂一个贪婪字符串参数: 分发、别名、权限、用法提示全在公共层的 CommandDispatcher 里,
    * 这里再拆一遍等于把同一套规则写两份。1 级权限(管理员)才能用。
    */
-  private static void register(MinecraftServer server) {
-    CommandNode<CommandSourceStack> root =
-        server
-            .getCommands()
-            .getDispatcher()
-            .register(
-                LiteralArgumentBuilder.<CommandSourceStack>literal("bot")
-                    .requires(source -> source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER))
-                    .then(
-                        RequiredArgumentBuilder.<CommandSourceStack, String>argument(
-                                "args", StringArgumentType.greedyString())
-                            .executes(
-                                ctx ->
-                                    execute(
-                                        ctx.getSource(),
-                                        StringArgumentType.getString(ctx, "args")))));
+  private static void registerInto(CommandDispatcher<CommandSourceStack> dispatcher) {
+    dispatcher.register(
+        LiteralArgumentBuilder.<CommandSourceStack>literal("bot")
+            // 26.4 起节点上的权限谓词必须是 PermissionProviderCheck —— 命令树要按它重建解析树,
+            // 随手写的 lambda 会在 SuggestionBox 建树时被拒 (Unsupported predicate)。
+            .requires(
+                new net.minecraft.server.permissions.PermissionProviderCheck<CommandSourceStack>(
+                    new net.minecraft.server.permissions.PermissionCheck.Require(
+                        net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
+            .then(
+                RequiredArgumentBuilder.<CommandSourceStack, String>argument(
+                        "args", StringArgument.greedyString())
+                    .executes(
+                        ctx ->
+                            execute(
+                                ctx.getSource(),
+                                StringArgument.getString(ctx, "args")))));
   }
 
   private static int execute(CommandSourceStack source, String line) {

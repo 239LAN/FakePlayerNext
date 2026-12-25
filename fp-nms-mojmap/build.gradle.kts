@@ -7,7 +7,7 @@ plugins {
 // Paper / Folia / Purpur / Leaf / Lophine 运行期即 Mojang 映射, 该模块可原样运行。
 dependencies {
     compileOnly(project(":fp-common"))
-    paperweight.paperDevBundle("26.3.build.273-stable")
+    paperweight.paperDevBundle("26.4.1.build.90-beta")
     compileOnly("org.jetbrains:annotations:26.1.0")
 }
 

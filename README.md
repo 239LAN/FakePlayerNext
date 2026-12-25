@@ -55,10 +55,10 @@ FakePlayerNext 是面向 Minecraft 服务端的一款假人插件。假人由服
 Bukkit 系三个平台自 1.0.6 起合并为一份插件包：同一个 jar 同时支持 Paper、Spigot、Folia，
 启动时按运行期平台自动选择对应接线，插件包之间不再需要区分。
 
-- Paper：1.18.2、1.20.1、1.21.1、1.21.11、26.x（含 26.3）。
+- Paper：1.18.2、1.20.1、1.21.1、1.21.11、26.x（含 26.3、26.4.1）。
 - Spigot：1.21.1、1.21.11、26.x。
 - Folia：26.x 正式版与实验版（Lophine 等区域化派生同样适用）。
-- Fabric：1.21.1 与 26.3 各一份独立模组，放进 mods 即可；模组无法与插件合并，仍需按版本分开。
+- Fabric：26.4.1 一份独立模组，放进 mods 即可；1.21.1 的旧模组只保留在旧版本里，不再更新。
 
 一份 jar 只支持其中一类服务端：Bukkit 合并包用于 Paper / Spigot / Folia，Fabric 模组用于 Fabric，
 不得混装。
@@ -112,8 +112,8 @@ Bukkit 系三个平台自 1.0.6 起合并为一份插件包：同一个 jar 同�
 
 第一，本版本处于 alpha 阶段，接口与命令行为仍可能调整。重要服务端请先在测试环境验证。
 
-第二，五类包互不通用：Paper / Spigot / Folia 属 Bukkit 系，Fabric 1.21.1 与 Fabric 26.3 各一份，选错
-平台会在启动时直接报错，不会静默失效。
+第二，两类包互不通用：Paper / Spigot / Folia 合在同一个 Bukkit 合并包里，Fabric 单独一份模组，
+选错平台会在启动时直接报错，不会静默失效。
 
 第三，在 Folia 平台上，查看背包、查看末影箱与丢弃物品三类命令会返回「当前平台不支持」。该限制
 源于 Folia 的区域线程不允许跨区域读取数据，后续版本将改为回调式实现。
@@ -206,9 +206,9 @@ Spigot、Folia 三个 Bukkit 系平台，另有独立的 Fabric 模组；每个�
   反射装配对应接线、转发 Bukkit 的生命周期回调；打包时把三套接线、公共层、界面层与全部 NMS 变体
   拼进同一个 jar。平台判定与接线类名都是字符串，任何一处静态引用都会让别的平台在解析阶段就
   NoClassDefFoundError。
-- fabric：Fabric 1.21.1 平台，独立一套 Loom 构建与 Mojang 映射，入口是 FabricMod，命令注册、调度与
+- fabric：Fabric 1.21.1 平台（旧版本分支，只保留不再更新），独立一套 Loom 构建与 Mojang 映射，入口是 FabricMod，命令注册、调度与
   BotExtras 实现都在这一层，产物为自包含的模组 jar。
-- fabric26：Fabric 26.3 平台。26.x 起官方 jar 不再混淆，没有 mojang mappings 也没有 yarn，
+- fabric26：Fabric 26.x 平台（当前对着 26.4.1）。26.x 起官方 jar 不再混淆，没有 mojang mappings 也没有 yarn，
   intermediary 是 0.0.0，因此这一支用一份空的 tiny 当 identity 映射（fabric26/mappings/identity.jar），
   编译期与运行期都是同一套官方类名（Identifier、getSelectedItem、swingAndResetAttackStrength 等），
   Mixin 无需 remap。其余结构与 fabric 一致，单独成模块是因为 Loom 一个工程只能锁定一个 Minecraft 版本。
@@ -546,5 +546,5 @@ systemd 常驻，监听 7801）。客户端侧在 Paper 1.21.11、Paper 1.18.2�
 控制台日志与 list、status 轮询为准。
 
 其他已知技术债：Folia 上的背包读取为跨区域访问，需改为回调式实现；中间版本缺少符号自检与验证
-状态标注；并发与长时间存活压测尚不完整；Fabric 1.21.1 与 26.3 两个模组目前只完成基础链路与开关类
-命令，其余命令与图形菜单仍未迁移。
+状态标注；并发与长时间存活压测尚不完整；Fabric 模组目前只完成基础链路与开关类命令，其余命令与图形菜单
+仍未迁移。

@@ -10,7 +10,7 @@ plugins {
 // (net.minecraft.resources.Identifier 等), Mixin 也不需要 remap。
 dependencies {
     implementation(project(":fp-common"))
-    minecraft("com.mojang:minecraft:26.3")
+    minecraft("com.mojang:minecraft:26.4.1")
     mappings(files("mappings/identity.jar"))
     modImplementation("net.fabricmc:fabric-loader:0.20.1")
 }

@@ -69,11 +69,11 @@ Since 1.0.6 the three Bukkit-family platforms ship as a single plugin jar: it su
 and Folia at once and picks the matching wiring at startup, so there is no longer one package per
 platform.
 
-- Paper: 1.18.2, 1.20.1, 1.21.1, 1.21.11 and 26.x (including 26.3).
+- Paper: 1.18.2, 1.20.1, 1.21.1, 1.21.11 and 26.x (including 26.3 and 26.4.1).
 - Spigot: 1.21.1, 1.21.11 and 26.x.
 - Folia: 26.x, both the stable and the experimental builds (Lophine and other regionised forks included).
-- Fabric: 1.21.1 and 26.3, each provided as a separate, self-contained mod jar; mods cannot be folded
-  into the plugin jar, so they stay per-version.
+- Fabric: a single self-contained mod jar for 26.4.1; the older 1.21.1 mod is kept in earlier releases
+  only and is no longer updated.
 
 The merged jar only covers Bukkit-family servers; the Fabric mod only covers Fabric. Do not mix them.
 
@@ -130,9 +130,9 @@ query.
 First, this is an alpha release; interfaces and command behaviour may still change. Servers of
 importance should be validated in a test environment first.
 
-Second, packages are not interchangeable across platforms: Paper, Spigot and Folia belong to the
-Bukkit family, while Fabric 1.21.1 and Fabric 26.3 each need their own module. Installing the wrong
-one fails at startup instead of degrading silently.
+Second, the two packages are not interchangeable: Paper, Spigot and Folia share one merged Bukkit jar,
+while Fabric needs its own mod jar. Installing the wrong one fails at startup instead of degrading
+silently.
 
 Third, on Folia the three commands for viewing the inventory, viewing the ender chest and dropping
 items return "not supported on this platform". The limitation arises because Folia's region threads do
