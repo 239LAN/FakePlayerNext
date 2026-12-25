@@ -501,7 +501,8 @@ kick、list，以及开服按存档还原），通过。
 
 新增 fabric/ 独立模块：Loom 构建、官方 Mojang 映射，目标 Minecraft 1.21.1、Java 21，产物
 FakePlayerNext-fabric-<版本>+1.21.1.jar（当时为 alpha-1.0.5；1.21.1 支线自 beta-4 起停发）把公共层一并打进 jar，直接放进 mods 即可，不依赖任何 Bukkit 兼容层。
-Fabric 上没有 Bukkit 那一层，因此命令改走 Brigadier（/bot 与 /fakeplayer，需 2 级权限），但命令解析、
+Fabric 上没有 Bukkit 那一层，因此命令改走 Brigadier（根命令 /bot，需 2 级权限；beta-1 起不再注册
+/fakeplayer），但命令解析、
 别名与文案仍复用公共层的 CommandDispatcher，两个平台只维护一份规则；生命周期由
 MinecraftServer#loadLevel 结束后的 Mixin 回调接线，每 tick 驱动一次；假人的连接是一个占位实现
 （FabricConnection），只提供发包所必需的 channel 与 listener。
