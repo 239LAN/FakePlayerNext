@@ -258,3 +258,19 @@
      「Multipart form data required」，用 -F multipart 则会被整段存进去（体积多出两百多字节，内容其实带上了分隔头）。
   2. 上传地址是 /releases/<id>/assets?name=<名字>，名字只能放在查询串里；塞进路径会被回「Bad Size」。
 - 本地 dist/r25 与 220 上的 /opt/fp/out/b3 内容一致；二进制从 220 拉回时走了 base64，直接 cat 会被链路改写。
+
+## 2026-12-25 beta-4：迁移到 26.4.1（Round 26 / 26b）
+
+- 提交 134718a4（Round 26），tag 与 release beta-4；产物 FakePlayerNext-bukkit-beta-4.jar（413459 字节）
+  与 FakePlayerNext-fabric-beta-4+26.4.1.jar（253632 字节）。
+- Paper 与 Spigot 的 26.x 变体只换构建依赖（paperweight dev bundle 26.4.1.build.90-beta；Spigot 对着
+  26.4.1 服务端 jar 与 spigot-api 重编），代码 0 改动；26.x 变体按 >=26 的区间匹配，26.3 上照常工作。
+- Fabric 26.4 命令系统踩到三坑：Commands 在构造时就用当时的命令树定死解析结构（新增 CommandsMixin
+  在构造时把 /bot 挂进去）；参数类型必须 SerializableArgument（Brigadier 的 greedyString 会让建树抛异常）；
+  节点权限谓词必须 PermissionProviderCheck。
+- 实测（220）：Paper 26.4.1-90、Spigot 26.4.1-4680、Fabric 26.4.1 全部通过、异常 0 行；同一 bukkit 包在
+  Paper 26.3-273 与 Spigot 26.3 回归通过；Folia 未动（上游仍 26.3）。
+- Round 26b：fabric.mod.json 的 minecraft 范围放宽为 >=26.4 <26.5，替换 beta-4 的 Fabric 附件（未新建版本），
+  Fabric 26.4 实测通过。
+- 更新规则（2026-12-25 用户定）：旧版本保留、只修缺陷，功能更新只进最新版本；Fabric 只维护最新版
+  （1.21.1 模组自 beta-4 起停发，停在 beta-3）；每个服务端只留一个构建。
