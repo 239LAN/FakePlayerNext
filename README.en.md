@@ -69,10 +69,10 @@ Since 1.0.6 the three Bukkit-family platforms ship as a single plugin jar: it su
 and Folia at once and picks the matching wiring at startup, so there is no longer one package per
 platform.
 
-- Paper: 1.18.2, 1.20.1, 1.21.1, 1.21.11 and 26.x (including 26.3 and 26.4.1).
+- Paper: 1.18.2, 1.20.1, 1.21.1, 1.21.11 and 26.x (including 26.3, 26.4 and 26.4.1).
 - Spigot: 1.21.1, 1.21.11 and 26.x.
 - Folia: 26.x, both the stable and the experimental builds (Lophine and other regionised forks included).
-- Fabric: a single self-contained mod jar for 26.4.1; the older 1.21.1 mod is kept in earlier releases
+- Fabric: a single self-contained mod jar for 26.4 / 26.4.1; the older 1.21.1 mod is kept in earlier releases
   only and is no longer updated.
 
 The merged jar only covers Bukkit-family servers; the Fabric mod only covers Fabric. Do not mix them.

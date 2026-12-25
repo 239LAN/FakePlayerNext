@@ -3,7 +3,7 @@
   "id": "fakeplayernext",
   "version": "${version}",
   "name": "FakePlayerNext",
-  "description": "假人插件 (Fabric 平台, Minecraft 26.4.1)",
+  "description": "假人插件 (Fabric 平台, Minecraft 26.4 / 26.4.1)",
   "authors": ["239LAN_"],
   "license": "AGPL-3.0-only",
   "environment": "server",
@@ -13,7 +13,7 @@
   "mixins": ["fakeplayer.mixins.json"],
   "depends": {
     "fabricloader": ">=0.16.0",
-    "minecraft": ">=26.4.1 <26.5",
+    "minecraft": ">=26.4 <26.5",
     "java": ">=25"
   }
 }

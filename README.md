@@ -55,10 +55,10 @@ FakePlayerNext 是面向 Minecraft 服务端的一款假人插件。假人由服
 Bukkit 系三个平台自 1.0.6 起合并为一份插件包：同一个 jar 同时支持 Paper、Spigot、Folia，
 启动时按运行期平台自动选择对应接线，插件包之间不再需要区分。
 
-- Paper：1.18.2、1.20.1、1.21.1、1.21.11、26.x（含 26.3、26.4.1）。
+- Paper：1.18.2、1.20.1、1.21.1、1.21.11、26.x（含 26.3、26.4、26.4.1）。
 - Spigot：1.21.1、1.21.11、26.x。
 - Folia：26.x 正式版与实验版（Lophine 等区域化派生同样适用）。
-- Fabric：26.4.1 一份独立模组，放进 mods 即可；1.21.1 的旧模组只保留在旧版本里，不再更新。
+- Fabric：26.4 / 26.4.1 一份独立模组，放进 mods 即可；1.21.1 的旧模组只保留在旧版本里，不再更新。
 
 一份 jar 只支持其中一类服务端：Bukkit 合并包用于 Paper / Spigot / Folia，Fabric 模组用于 Fabric，
 不得混装。
@@ -208,7 +208,7 @@ Spigot、Folia 三个 Bukkit 系平台，另有独立的 Fabric 模组；每个�
   NoClassDefFoundError。
 - fabric：Fabric 1.21.1 平台（旧版本分支，只保留不再更新），独立一套 Loom 构建与 Mojang 映射，入口是 FabricMod，命令注册、调度与
   BotExtras 实现都在这一层，产物为自包含的模组 jar。
-- fabric26：Fabric 26.x 平台（当前对着 26.4.1）。26.x 起官方 jar 不再混淆，没有 mojang mappings 也没有 yarn，
+- fabric26：Fabric 26.x 平台（当前对着 26.4.1，同时兼容 26.4）。26.x 起官方 jar 不再混淆，没有 mojang mappings 也没有 yarn，
   intermediary 是 0.0.0，因此这一支用一份空的 tiny 当 identity 映射（fabric26/mappings/identity.jar），
   编译期与运行期都是同一套官方类名（Identifier、getSelectedItem、swingAndResetAttackStrength 等），
   Mixin 无需 remap。其余结构与 fabric 一致，单独成模块是因为 Loom 一个工程只能锁定一个 Minecraft 版本。
